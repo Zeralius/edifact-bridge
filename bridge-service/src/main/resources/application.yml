@@ -1,0 +1,22 @@
+server:
+  port: ${PORT:8095}
+
+spring:
+  application:
+    name: edifact-bridge
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+edibridge:
+  max-interchange-size: ${MAX_INTERCHANGE_SIZE:2MB}
+
+springdoc:
+  swagger-ui:
+    try-it-out-enabled: true
