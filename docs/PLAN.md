@@ -1,0 +1,88 @@
+# Plan
+
+## Why this project
+
+Logistics companies, 3PL warehouses and freight forwarders still exchange most of their documents as
+EDIFACT. Their newer systems speak JSON and REST. Somebody has to sit in between, and that is
+everyday work for a Java developer in logistics. This project shows that work on a small scale:
+reading a real B2B format correctly, checking it, and turning it into an API a warehouse system can
+use.
+
+## Scope
+
+In:
+
+- Inbound **DESADV** (despatch advice, D.96A, EANCOM-style): the supplier announces what is on the
+  truck. The warehouse uses it to plan goods receipt and to scan SSCC labels.
+- Outbound **IFTMIN** (instruction for transport, D.96A): the warehouse tells a carrier what to pick
+  up and where to take it.
+- Inbound **INVOIC** (invoice, D.96A): the carrier or supplier bills the warehouse.
+- **CONTRL** acknowledgements, so a partner learns that an interchange was accepted or refused.
+- A small **demo WMS stub**: a separate service with its own database that receives the converted
+  documents over REST. It stands in for a real warehouse system, so the bridge can be shown end to end.
+- Tests at every layer, CI, Docker images and a Compose file.
+
+Out:
+
+- Transport protocols (AS2, SFTP, OFTP2, VANs). The bridge takes and gives files over HTTP. A real
+  setup would put an AS2 or SFTP gateway in front.
+- X12 and other EDI standards.
+- A partner management UI.
+- Real company data. Every sample is made up, with GS1 numbers from the example prefix 952.
+
+## Milestones
+
+### M1: DESADV to JSON (done)
+
+- `edifact-core`: read an interchange with StAEDI and a D.96A DESADV schema, map it to a domain model,
+  check its content (GS1 check digits, dates, quantities, packing hierarchy, SSCC uniqueness, line
+  count), collect every problem with its position.
+- `bridge-service`: `POST /api/v1/conversions` (200 with JSON or 422 with problem details) and
+  `POST /api/v1/validations` (always 200). OpenAPI docs and Swagger UI.
+- Samples: one valid despatch advice, one with content mistakes, one with structure mistakes, one
+  unsupported message.
+- CI on GitHub Actions.
+
+### M2: delivery to the WMS stub
+
+- `wms-stub`: a Spring Boot service with PostgreSQL. It stores expected deliveries (from DESADV) and
+  shows them per SSCC, the way goods receipt would scan them.
+- The bridge stores each accepted interchange and delivers its documents to the stub with a
+  transactional outbox, so a WMS that is down does not lose a delivery.
+- Duplicates: an interchange is identified by sender and control reference. A partner who sends the
+  same file twice gets the same answer, and the WMS sees it once.
+- CONTRL: the bridge creates an acknowledgement for each interchange (accepted, or refused with
+  the errors in EDIFACT terms).
+- Integration tests with Testcontainers (PostgreSQL), Docker Compose to run everything.
+
+### M3: IFTMIN outbound
+
+- The WMS stub publishes "shipment ready" (pallets, weights, pick-up and delivery addresses).
+- The bridge writes an IFTMIN with StAEDI's writer and validates its own output against the schema
+  before it sends it.
+- Golden-file tests for the generated EDIFACT.
+
+### M4: INVOIC inbound
+
+- Map invoices (header, lines, VAT, totals) with `BigDecimal` throughout.
+- Checks: line totals add up, VAT per rate adds up, the invoice refers to a known delivery in the WMS.
+
+### M5: ready to show
+
+- Docker images on GHCR, metrics (interchanges accepted and refused per partner and message type),
+  structured logs with the interchange reference.
+- A demo script that sends the samples and shows the WMS state.
+- An optional public demo on a small server, the same way as OrderFlow.
+
+## Message samples
+
+All samples are written by hand for this project. They follow the D.96A message structure and the
+usual EANCOM conventions (party IDs as GLN with agency 9, SSCC in GIN+BJ, GTIN in LIN with SRV).
+No real company, person, article or order is in them. See [`samples/README.md`](../samples/README.md).
+
+## Reference material
+
+- UN/EDIFACT D.96A directory (UNECE). The segment and element definitions used in the schema come
+  from it.
+- [StAEDI](https://github.com/xlate/staedi) and its EDISchema v4 format.
+- GS1 General Specifications for GTIN and SSCC check digits, and the 952 prefix for examples.

@@ -1,0 +1,18 @@
+# Architecture decision records
+
+Short records of the decisions that shape the EDIFACT Bridge: what the problem was, what was chosen,
+what was given up. Each one points at the code that carries it out, so you can check the claim.
+
+The format is a light version of
+[Michael Nygard's ADR template](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions).
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-staedi-for-parsing.md) | StAEDI parses and validates EDIFACT; no hand-written parser | Accepted |
+| [0002](0002-own-domain-model.md) | The API speaks the warehouse's language, not EDIFACT's | Accepted |
+| [0003](0003-collect-all-problems.md) | Collect every problem with its position; refuse the whole interchange | Accepted |
+| [0004](0004-message-schemas.md) | One hand-written schema per message, detailed only where the bridge reads | Accepted |
+| [0005](0005-made-up-samples.md) | Test data is made up, with GS1's example prefix 952 | Accepted |
+
+A new record gets the next number. A decision that changes is not edited away: the old record is
+marked "Superseded by 00xx" and the new one explains why.
