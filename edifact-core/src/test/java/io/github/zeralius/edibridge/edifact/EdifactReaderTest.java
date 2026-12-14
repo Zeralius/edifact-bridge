@@ -187,4 +187,34 @@ class EdifactReaderTest {
 
     assertThat(reader.read(withoutUna).valid()).isTrue();
   }
+
+  @Test
+  void keepsDelimitersThatAreEscapedWithTheReleaseCharacter() {
+    String escaped =
+        Samples.read("desadv/two-pallets.edi")
+            .replace("Musterwerk Lebensmittel GmbH", "Muster?+Werk?'s Lebensmittel?: 50?? off");
+
+    Interchange interchange = reader.read(escaped).interchange().orElseThrow();
+    Segment supplier = interchange.messages().getFirst().groups("SG2").getFirst().trigger();
+
+    assertThat(supplier.value(4)).isEqualTo("Muster+Werk's Lebensmittel: 50? off");
+  }
+
+  @Test
+  void usesTheDelimitersFromTheServiceStringAdvice() {
+    // Same interchange with other delimiters: component *, element |, segment terminator !
+    String other =
+        Samples.read("desadv/two-pallets.edi")
+            .replace("UNA:+.? '", "UNA*|.? !")
+            .replace(':', '*')
+            .replace('+', '|')
+            .replace('\'', '!');
+
+    ReadResult result = reader.read(other);
+
+    assertThat(result.problems()).isEmpty();
+    Segment supplier =
+        result.interchange().orElseThrow().messages().getFirst().groups("SG2").getFirst().trigger();
+    assertThat(supplier.value(2, 1)).isEqualTo("9520000000011");
+  }
 }
