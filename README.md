@@ -171,8 +171,9 @@ Coverage reports land in `*/target/site/jacoco/index.html`.
 
 ## How this was built
 
-I built this with an AI agent (Claude Code) as a pair programmer. I set the scope and the
-decisions, reviewed the code and the tests, and I can explain every part of it.
+This project is built with an AI coding agent (Claude Code) as a pair programmer. I set the scope,
+the milestones and the decisions that the ADRs record. The agent wrote most of the code, tests and
+documentation to that brief, and the commit history shows the steps.
 
 ## Licence
 
