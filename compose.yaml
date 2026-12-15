@@ -1,0 +1,55 @@
+# The bridge, a WMS stub and their databases:
+#   cp .env.example .env          (and set a password in it)
+#   ./mvnw package -DskipTests && docker compose up -d --build
+#
+#   Bridge      http://localhost:8095/swagger-ui.html
+#   WMS stub    http://localhost:8096/api/v1/expected-deliveries
+#   PostgreSQL  localhost:5434  (user edibridge; databases bridge and wms)
+#
+# Nothing here has a login yet, so every port is bound to this machine only.
+name: edifact-bridge
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: edibridge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set a password}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP: during the first start, the server only listens on its socket until the databases exist
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U edibridge -d wms"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  wms-stub:
+    build: ./wms-stub
+    ports:
+      - "127.0.0.1:8096:8096"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/wms
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Doesn't wait for the WMS stub: the bridge takes interchanges whether the warehouse is up or not
+  bridge:
+    build: ./bridge-service
+    ports:
+      - "127.0.0.1:8095:8095"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/bridge
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      WMS_URL: http://wms-stub:8096
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:

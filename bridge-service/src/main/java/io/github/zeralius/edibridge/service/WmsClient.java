@@ -54,7 +54,8 @@ class WmsClient {
           .body(json.getBytes(StandardCharsets.UTF_8))
           .exchange((request, response) -> outcome(response));
     } catch (RuntimeException e) { // no connection, a timeout, a broken answer
-      return new Outcome.Unavailable(shortened(e.toString()));
+      Throwable cause = e.getCause() == null ? e : e.getCause(); // RestClient wraps I/O errors
+      return new Outcome.Unavailable(shortened(cause.toString()));
     }
   }
 
