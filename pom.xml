@@ -30,6 +30,7 @@
     <modules>
         <module>edifact-core</module>
         <module>bridge-service</module>
+        <module>wms-stub</module>
     </modules>
 
     <properties>
