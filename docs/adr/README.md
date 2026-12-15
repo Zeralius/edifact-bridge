@@ -13,6 +13,10 @@ The format is a light version of
 | [0003](0003-collect-all-problems.md) | Collect every problem with its position; refuse the whole interchange | Accepted |
 | [0004](0004-message-schemas.md) | One hand-written schema per message, detailed only where the bridge reads | Accepted |
 | [0005](0005-made-up-samples.md) | Test data is made up, with GS1's example prefix 952 | Accepted |
+| [0006](0006-outbox-to-the-wms.md) | Deliveries go to the WMS through a transactional outbox in PostgreSQL | Accepted |
+| [0007](0007-duplicate-interchanges.md) | A resend gets the same answer; a reused control reference is refused | Accepted |
+| [0008](0008-contrl.md) | CONTRL answers every interchange, content errors included | Accepted |
+| [0009](0009-wms-stub-and-its-contract.md) | The WMS stub is its own service; a JSON file is the contract | Accepted |
 
 A new record gets the next number. A decision that changes is not edited away: the old record is
 marked "Superseded by 00xx" and the new one explains why.

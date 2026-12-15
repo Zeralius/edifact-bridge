@@ -11,3 +11,4 @@ Their check digits are correct, except where a sample is broken on purpose.
 | `desadv/broken-content.edi` | Valid EDIFACT, wrong content: no advice number, an impossible date, an SSCC with a wrong check digit and a duplicate one, an unknown parent packing level, a GTIN typo, a line without an article, a line without a quantity, and a line count that doesn't match |
 | `desadv/broken-structure.edi` | Broken EDIFACT: DTM before BGM, a party (NAD) inside the packing section, a quantity that isn't a number, and a UNT segment count that is wrong |
 | `orders-not-supported.edi` | A valid ORDERS message, which the bridge doesn't support (yet): the envelope is checked, the message is reported as unsupported |
+| `wms/delivery-notice.json` | What the WMS gets for `desadv/two-pallets.edi`: the contract between the bridge and the WMS stub, checked by the tests of both |
