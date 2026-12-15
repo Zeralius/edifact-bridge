@@ -21,6 +21,9 @@ public record Problem(
     int elementPosition,
     int componentPosition) {
 
+  /** The sender already used this interchange's control reference for a different interchange. */
+  public static final String CONTROL_REFERENCE_REUSED = "CONTROL_REFERENCE_REUSED";
+
   /** A problem not tied to one place, e.g. "the input is not EDIFACT". */
   public static Problem general(String code, String detail) {
     return new Problem(code, detail, "", "", 0, 0, 0);

@@ -7,14 +7,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -22,9 +18,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * EDIFACT in, JSON out. The request body is the interchange as text ({@code application/EDIFACT} or
- * {@code text/plain}; say the character set if it isn't UTF-8, e.g. {@code charset=ISO-8859-1} for
- * UNOC files).
+ * EDIFACT in, JSON out, and nothing else happens: nothing is stored and nothing goes to the
+ * warehouse (that is {@link InterchangeController}). The request body is the interchange as text
+ * ({@code application/EDIFACT} or {@code text/plain}; say the character set if it isn't UTF-8, e.g.
+ * {@code charset=ISO-8859-1} for UNOC files).
  *
  * <ul>
  *   <li>{@code POST /api/v1/conversions}: a valid interchange gives 200 and the documents; anything
@@ -33,13 +30,12 @@ import org.springframework.web.bind.annotation.RestController;
  *       partners testing their messages before they go live.
  * </ul>
  */
-@Tag(name = "EDIFACT", description = "Convert and validate EDIFACT interchanges")
+@Tag(name = "Try out", description = "Convert and validate interchanges without any effect")
 @RestController
 @RequestMapping("/api/v1")
 class ConversionController {
 
   static final String APPLICATION_EDIFACT = "application/EDIFACT";
-  static final URI PROBLEM_TYPE = URI.create("https://github.com/Zeralius/edifact-bridge#problems");
 
   private static final Logger log = LoggerFactory.getLogger(ConversionController.class);
 
@@ -65,7 +61,7 @@ class ConversionController {
                       examples =
                           @ExampleObject(name = "despatch advice", value = Examples.DESADV))))
   ResponseEntity<?> convert(@RequestBody String edifact) {
-    checkSize(edifact);
+    InterchangeTooLargeException.check(edifact, properties.maxInterchangeSize());
     Conversion conversion = converter.convert(edifact);
     if (!conversion.valid()) {
       log.info(
@@ -75,7 +71,7 @@ class ConversionController {
           conversion.problems().getFirst().code());
       return ResponseEntity.unprocessableContent()
           .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-          .body(problemDetail(conversion.problems()));
+          .body(Refusal.of(conversion.problems()));
     }
     var interchange = conversion.interchange().orElseThrow();
     log.info(
@@ -92,30 +88,10 @@ class ConversionController {
       produces = MediaType.APPLICATION_JSON_VALUE)
   @Operation(summary = "Check an interchange without converting it (always 200)")
   ValidationResponse validate(@RequestBody String edifact) {
-    checkSize(edifact);
+    InterchangeTooLargeException.check(edifact, properties.maxInterchangeSize());
     Conversion conversion = converter.convert(edifact);
     return new ValidationResponse(conversion.valid(), conversion.problems());
   }
 
   record ValidationResponse(boolean valid, List<Problem> problems) {}
-
-  private void checkSize(String edifact) {
-    long bytes = edifact.getBytes(StandardCharsets.UTF_8).length;
-    if (bytes > properties.maxInterchangeSize().toBytes()) {
-      throw new InterchangeTooLargeException(bytes, properties.maxInterchangeSize().toBytes());
-    }
-  }
-
-  private static ProblemDetail problemDetail(List<Problem> problems) {
-    var detail =
-        ProblemDetail.forStatusAndDetail(
-            HttpStatus.UNPROCESSABLE_CONTENT,
-            problems.size() == 1
-                ? "The interchange has 1 problem."
-                : "The interchange has %d problems.".formatted(problems.size()));
-    detail.setTitle("Interchange not accepted");
-    detail.setType(PROBLEM_TYPE);
-    detail.setProperty("problems", problems);
-    return detail;
-  }
 }

@@ -1,15 +1,14 @@
 package io.github.zeralius.edibridge.service;
 
+import static io.github.zeralius.edibridge.service.TestSupport.sample;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -18,6 +17,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @SpringBootTest(properties = "edibridge.max-interchange-size=64KB")
 @AutoConfigureMockMvc
+@Import(TestSupport.Infrastructure.class)
 class ConversionApiTest {
 
   private static final MediaType EDIFACT = MediaType.parseMediaType("application/EDIFACT");
@@ -149,7 +149,7 @@ class ConversionApiTest {
         .bodyJson()
         .extractingPath("$.paths")
         .asMap()
-        .containsKeys("/api/v1/conversions", "/api/v1/validations");
+        .containsKeys("/api/v1/interchanges", "/api/v1/conversions", "/api/v1/validations");
   }
 
   @Test
@@ -163,13 +163,5 @@ class ConversionApiTest {
 
   private MvcTestResult convert(String edifact) {
     return mvc.post().uri("/api/v1/conversions").contentType(EDIFACT).content(edifact).exchange();
-  }
-
-  private static String sample(String name) {
-    try {
-      return Files.readString(Path.of("..", "samples", name), StandardCharsets.UTF_8);
-    } catch (IOException e) {
-      throw new IllegalStateException(e);
-    }
   }
 }

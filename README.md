@@ -1,12 +1,13 @@
 # EDIFACT Bridge
 
 A small service that sits between a warehouse system and its trading partners. Partners send
-EDIFACT; the warehouse wants JSON. This bridge reads the EDIFACT, checks it properly and turns it
-into clean JSON, or tells the partner exactly what is wrong.
+EDIFACT; the warehouse wants JSON. This bridge reads the EDIFACT, checks it properly, answers the
+partner with a CONTRL message and delivers clean JSON to the warehouse, even if the warehouse is down
+at that moment.
 
-The first milestone handles the **despatch advice (DESADV, D.96A)**: a supplier announces a delivery
-of pallets with SSCC labels, articles (GTIN), quantities, batches and best-before dates. Shipping
-instructions (IFTMIN) and invoices (INVOIC) follow. See the [plan](docs/PLAN.md).
+It handles the **despatch advice (DESADV, D.96A)** so far: a supplier announces a delivery of pallets
+with SSCC labels, articles (GTIN), quantities, batches and best-before dates. Shipping instructions
+(IFTMIN) and invoices (INVOIC) follow. See the [plan](docs/PLAN.md).
 
 [![CI](https://github.com/Zeralius/edifact-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Zeralius/edifact-bridge/actions/workflows/ci.yml)
 
@@ -14,71 +15,100 @@ instructions (IFTMIN) and invoices (INVOIC) follow. See the [plan](docs/PLAN.md)
 
 | | |
 |---|---|
-| **What it shows** | Parsing a real B2B format with a proper library, a clean domain model, validation that collects every problem with its exact position, RFC 9457 problem responses, golden-file tests |
-| **Stack** | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28 for EDIFACT, springdoc for the API docs, JUnit 5 and AssertJ |
-| **Tests** | 47: 36 in `edifact-core` (reader, GS1 check digits, DESADV mapping and checks), 11 API tests in `bridge-service` |
-| **Decisions** | Five [ADRs](docs/adr/README.md) |
-| **Start reading** | [`InboundConverter`](edifact-core/src/main/java/io/github/zeralius/edibridge/InboundConverter.java), then [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java) and [`DespatchAdviceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/desadv/DespatchAdviceMapper.java) |
+| **What it shows** | Parsing a real B2B format with a proper library, validation that collects every problem with its exact position, transactional outbox with retries, idempotency on both sides, EDIFACT acknowledgements (CONTRL), integration tests against a real PostgreSQL |
+| **Stack** | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28 for EDIFACT, PostgreSQL 18 with Flyway and `JdbcClient`, Testcontainers, springdoc for the API docs |
+| **Tests** | 84: 48 in `edifact-core` (reader, GS1 check digits, DESADV mapping and checks, CONTRL), 25 in `bridge-service` and 11 in `wms-stub` (API and database, with Testcontainers) |
+| **Decisions** | Nine [ADRs](docs/adr/README.md) |
+| **Start reading** | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java) and [`DespatchAdviceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/desadv/DespatchAdviceMapper.java) |
+
+## How it works
+
+```mermaid
+flowchart LR
+    partner[Trading partner] -- "EDIFACT (DESADV)" --> intake
+    intake -- "CONTRL: accepted or refused" --> partner
+    subgraph bridge[bridge-service]
+        intake[check, recognise resends] -- one transaction --> db[(interchanges + outbox)]
+        db --> relay[relay: retries, keeps the order]
+    end
+    relay -- "JSON, same key on every attempt" --> wms[wms-stub]
+    wms --> wmsdb[(expected deliveries)]
+    scanner[Goods receipt] -- scans an SSCC --> wms
+```
 
 ## Run it
 
-You need Java 25. Docker is not needed for this milestone.
+You need Java 25 and Docker.
 
 ```bash
+cp .env.example .env      # and set a password for the local database in it
 ./mvnw -q package -DskipTests
-java -jar bridge-service/target/bridge-service-0.1.0-SNAPSHOT.jar
+docker compose up -d --build --wait
 ```
 
-The service listens on port 8095. Swagger UI is at http://localhost:8095/swagger-ui.html, with a
-ready-made example in "Try it out".
+The bridge listens on port 8095 (Swagger UI: http://localhost:8095/swagger-ui.html), the WMS stub on
+8096, PostgreSQL on 5434. All of them only on this machine.
 
 Send it a despatch advice:
 
 ```bash
-curl -s -X POST localhost:8095/api/v1/conversions \
+curl -s -X POST localhost:8095/api/v1/interchanges \
   -H 'Content-Type: application/EDIFACT' \
   --data-binary @samples/desadv/two-pallets.edi
 ```
 
-You get the envelope and the despatch advice as JSON (shortened):
+The answer is `202` with the CONTRL message for the partner (here with line breaks):
+
+```
+UNB+UNOC:3+9520000000028:14+9520000000011:14+261215:1704+CTL0000001'
+UNH+1+CONTRL:D:3:UN'
+UCI+DSP0000123+9520000000011:14+9520000000028:14+7'
+UNT+3+1'
+UNZ+1+CTL0000001'
+```
+
+A moment later the warehouse knows what should be on the pallet when its label is scanned:
+
+```bash
+curl -s localhost:8096/api/v1/handling-units/395200000000000012
+```
 
 ```json
 {
-  "interchange": {
-    "controlReference": "DSP0000123",
-    "syntax": "UNOC:3",
-    "sender": { "id": "9520000000011", "qualifier": "14" },
-    "preparedAt": "2026-12-14T09:15:00",
-    "messageCount": 1
-  },
-  "despatchAdvices": [{
-    "number": "DES-2026-0815",
-    "function": "ORIGINAL",
-    "despatchDate": "2026-12-14T08:00",
-    "estimatedDelivery": "2026-12-15",
-    "orderNumbers": ["PO-77812"],
-    "packingLevels": [
-      { "id": "1", "parentId": "", "packages": [{ "count": 2, "typeCode": "201", "ssccs": [] }] },
-      { "id": "2", "parentId": "1",
-        "packages": [{ "count": 1, "typeCode": "201", "ssccs": ["395200000000000012"] }],
-        "lines": [{ "lineNumber": 1, "gtin": "9521234000105", "batchNumber": "B26-117",
-                    "description": "Haferflocken 500 g", "quantity": 480, "unit": "PCE",
-                    "bestBefore": "2027-06-30", "orderNumber": "PO-77812" }] }
-    ]
-  }]
+  "sscc": "395200000000000012",
+  "deliveryNumber": "DES-2026-0815",
+  "supplierName": "Musterwerk Lebensmittel GmbH",
+  "estimatedDelivery": "2026-12-15",
+  "lines": [
+    { "lineNumber": 1, "gtin": "9521234000105", "description": "Haferflocken 500 g",
+      "quantity": 480, "unit": "PCE", "batchNumber": "B26-117", "bestBefore": "2027-06-30" },
+    { "lineNumber": 2, "gtin": "9521234000204", "description": "Dinkelmehl Type 630 1 kg",
+      "quantity": 240, "unit": "PCE" }
+  ]
 }
 ```
 
-The full response is in [`two-pallets.json`](bridge-service/src/test/resources/expected/two-pallets.json),
-which is also the golden file the API test compares against.
+(Shortened.) Things to try next:
 
-Send it one with mistakes, and you get `422` with every problem at once:
+- **Send the same file again.** Same answer, with the header `Idempotent-Replayed: true`, and the
+  warehouse still has one delivery.
+- **Stop the warehouse** (`docker compose stop wms-stub`), send a file with another control reference
+  and delivery number, and look at `GET /api/v1/interchanges/{id}` (the `Location` header of the
+  answer): the delivery is `PENDING`, with the last error and the time of the next attempt. Start the
+  warehouse again and it arrives.
+- **Send a broken file**, see below.
+
+[`docs/m2-end-to-end-run.md`](docs/m2-end-to-end-run.md) shows all of this with its results.
+
+### A broken file
 
 ```bash
-curl -s -X POST localhost:8095/api/v1/conversions \
+curl -s -X POST localhost:8095/api/v1/interchanges \
   -H 'Content-Type: application/EDIFACT' \
   --data-binary @samples/desadv/broken-content.edi
 ```
+
+You get `422` with every problem at once:
 
 ```json
 {
@@ -102,8 +132,18 @@ curl -s -X POST localhost:8095/api/v1/conversions \
 (Shortened: the real answer lists all nine, and every problem carries all four position fields.
 A position of 0 means "not about one element".)
 
-`POST /api/v1/validations` does the same checks and always answers `200` with `valid` and the
-problems. It is meant for partners who test their messages before going live.
+The answer also has the CONTRL for the partner's EDI system, which points to the same places:
+`UCS+9'UCD+12+3:1'` is "segment 9, second data element (the tag counts as 1), first component: invalid
+value".
+
+### Without any effect
+
+Two endpoints only check and convert. Nothing is stored or delivered:
+
+- `POST /api/v1/conversions` answers `200` with the JSON the bridge makes of the interchange
+  ([example](bridge-service/src/test/resources/expected/two-pallets.json)), or the same `422`.
+- `POST /api/v1/validations` always answers `200`, with `valid` and the problems. It is meant for
+  partners who test their messages before going live.
 
 ## What gets checked
 
@@ -137,18 +177,29 @@ The longer reasoning is in the [ADRs](docs/adr/README.md). In short:
   group of D.96A, but only the segments the bridge reads are described element by element.
   ([ADR 0004](docs/adr/0004-message-schemas.md))
 - **Made-up test data with GS1's example prefix.** ([ADR 0005](docs/adr/0005-made-up-samples.md))
+- **An outbox between the bridge and the warehouse.** A partner's "accepted" and the delivery to the
+  warehouse are one database transaction. The relay tries for as long as it takes, and parks only what
+  the warehouse refuses. ([ADR 0006](docs/adr/0006-outbox-to-the-wms.md))
+- **A resend is not a reused reference.** The same file again gets the same answer. Another file under
+  the same control reference is refused, because dropping it silently would lose a delivery.
+  ([ADR 0007](docs/adr/0007-duplicate-interchanges.md))
+- **CONTRL says what really happened.** It refuses an interchange for wrong content too, which is
+  stricter than the standard. ([ADR 0008](docs/adr/0008-contrl.md))
+- **The WMS stub shares no code with the bridge.** A JSON file is the contract, and the tests of both
+  sides check it. ([ADR 0009](docs/adr/0009-wms-stub-and-its-contract.md))
 
 ## Project layout
 
 ```
-edifact-core/     plain Java library: reader, model, DESADV mapping and checks (no Spring)
-bridge-service/   Spring Boot REST API around the core
+edifact-core/     plain Java library: reader, model, DESADV mapping and checks, CONTRL (no Spring)
+bridge-service/   the bridge: REST API, interchange store, outbox and relay
+wms-stub/         a stand-in for the warehouse system, with its own database
 samples/          made-up EDIFACT files used by tests, docs and curl examples
-docs/             plan and ADRs
+docs/             plan, ADRs, and a written-down end-to-end run
 ```
 
 The core has no Spring in it on purpose. It can be used in a batch job, a Kafka consumer or a CLI
-just as well, and its tests run in a second.
+just as well, and its tests run in seconds.
 
 ## Build and test
 
@@ -157,17 +208,26 @@ just as well, and its tests run in a second.
 ./mvnw spotless:apply  # fix formatting
 ```
 
+The tests of the two services start PostgreSQL in Docker by themselves (Testcontainers), so Docker
+has to run. The Compose setup doesn't.
+
 Coverage reports land in `*/target/site/jacoco/index.html`.
 
 ## Known limits
 
 - Only DESADV D.96A so far. Other messages are read and their envelope is checked, then reported as
   `UNSUPPORTED_MESSAGE`.
-- The size limit (2 MB by default, `bridge.max-interchange-size`) is checked after the body is read.
+- The size limit (2 MB by default, `edibridge.max-interchange-size`) is checked after the body is read.
   A reverse proxy in front should cap the request size too.
 - Problems that are not about one element carry position 0. A later version may leave those fields
   out.
-- No CONTRL acknowledgement yet, no persistence and no authentication. Those come with milestone 2.
+- No authentication, neither at the bridge nor at the WMS stub. Compose binds every port to localhost.
+  Put a gateway with a login in front before anyone else can reach it.
+- The CONTRL is in the answer to the request. Sending it to the partner over AS2 or SFTP is left to
+  the gateway in front, like all transport.
+- Interchanges and delivered documents are never deleted.
+- A delivery the warehouse refuses shows up in the log and in the API. Nothing alerts anyone yet;
+  metrics come with milestone 5.
 
 ## How this was built
 
