@@ -1,5 +1,7 @@
 package io.github.zeralius.edibridge.service;
 
+import java.net.URI;
+import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.util.unit.DataSize;
@@ -9,6 +11,23 @@ import org.springframework.util.unit.DataSize;
  *
  * @param maxInterchangeSize the largest interchange the API accepts; larger ones get 413. A
  *     despatch advice for a full truck is a few hundred kilobytes at most.
+ * @param wms how to reach the warehouse system
  */
 @ConfigurationProperties("edibridge")
-public record BridgeProperties(@DefaultValue("2MB") DataSize maxInterchangeSize) {}
+public record BridgeProperties(@DefaultValue("2MB") DataSize maxInterchangeSize, Wms wms) {
+
+  /**
+   * Settings under {@code edibridge.wms.*}.
+   *
+   * @param url the warehouse system's base URL
+   * @param pollInterval how often the relay looks for deliveries that are due
+   * @param firstRetryAfter the pause after the first failed attempt; it doubles with each further
+   *     one
+   * @param maxRetryAfter the longest pause between attempts
+   */
+  public record Wms(
+      URI url,
+      @DefaultValue("500ms") Duration pollInterval,
+      @DefaultValue("2s") Duration firstRetryAfter,
+      @DefaultValue("5m") Duration maxRetryAfter) {}
+}
