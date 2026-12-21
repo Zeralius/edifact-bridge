@@ -87,7 +87,7 @@ Out:
   ([ADR 0015](adr/0015-metrics-and-logs.md)).
 - A [demo](../demo/Demo.java) that sends the samples and shows what arrives. CI runs it against the
   real images, with an outage in the middle.
-- A README for one minute, and a [walkthrough](walkthrough.md) for more.
+- A short README, and a [walkthrough](walkthrough.md) with every step.
 - A workflow that publishes both images on GHCR. It only runs by hand, and has not run yet.
 
 Left out: a public demo on a small server, the way OrderFlow has planned it.

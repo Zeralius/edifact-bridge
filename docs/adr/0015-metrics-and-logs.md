@@ -5,16 +5,16 @@
 
 ## Context
 
-The bridge works on its own. When it doesn't, somebody has to notice before a truck arrives without
-papers: a partner whose files are suddenly refused, a warehouse that is down, a document that was
-parked, a carrier that stopped fetching.
+Nobody watches the bridge while it works. Somebody still has to notice when a partner's files are
+suddenly refused, when the warehouse is down, when a document was parked, or when a carrier stopped
+fetching.
 
 After that they need to know what happened to one interchange. Its lines are spread over the request
 and the relay, and between those of other interchanges.
 
 ## Decision
 
-**Metrics** at `/actuator/prometheus`:
+There are four metrics at `/actuator/prometheus`:
 
 | Name | What it says |
 |---|---|
@@ -27,16 +27,16 @@ and the relay, and between those of other interchanges.
 - A partner's test interchanges are not counted.
 - At most 200 partners get a time series of their own. The rest are counted as `other`.
 
-**Logs:** while the bridge works on an interchange, its control reference and the partner are in the
+While the bridge works on an interchange, its control reference and the partner are in the
 logging context (`LogContext`). In Compose the services log JSON (ECS format), with `interchange` and
 `partner` as fields. On a developer's machine it is plain text, with the reference in brackets.
 
 ## Why
 
-- An age says more than a count. Ten documents that wait for a second are normal, one that waits for
-  an hour is not.
-- "Nobody fetches the messages" and "the warehouse is down" produce no error anywhere in the bridge.
-  Only the age shows them.
+- Ten documents that wait for a second are normal, and one that waits for an hour is a problem. A
+  count can't tell them apart, an age can.
+- When a carrier stops fetching, nothing in the bridge fails, so there is no error to alert on. Only
+  the age shows it.
 - The sender's id comes from the file. Without a limit, anyone could fill Prometheus with time series
   by making up senders.
 - Reading the ages from the database makes them right after a restart, and the same on every instance.

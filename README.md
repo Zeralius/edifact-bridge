@@ -2,20 +2,20 @@
 
 [![CI](https://github.com/Zeralius/edifact-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Zeralius/edifact-bridge/actions/workflows/ci.yml)
 
-Suppliers and carriers send EDIFACT. A warehouse system wants JSON over REST. This service sits in
-between: it reads and checks the EDIFACT, answers the partner, and delivers to the warehouse, even if
-the warehouse is down at that moment.
+Suppliers and carriers work with EDIFACT, a warehouse system with JSON over REST. This service
+translates between them. It checks what a partner sends, answers with an acknowledgement, and keeps
+trying to deliver while the warehouse is down.
 
 ![The demo in a terminal: a delivery, a resend, an invoice, an invoice that doesn't add up, a warehouse that goes down, a shipment for a carrier, and the metrics](docs/demo.gif)
 
 | Message | Direction | What the bridge does with it |
 |---|---|---|
-| **DESADV** (despatch advice) | supplier → warehouse | Announces pallets with their labels (SSCC), articles and batches to goods receipt |
-| **INVOIC** (invoice) | supplier → warehouse | Calculates it again to the cent. The warehouse takes it only for a delivery it knows |
-| **IFTMIN** (transport order) | warehouse → carrier | Writes it, checks it like a partner's message, and keeps it until the carrier has it |
-| **CONTRL** (acknowledgement) | bridge → supplier | Accepted, or refused with every place that is wrong |
+| DESADV (despatch advice) | supplier to warehouse | Announces pallets with their labels (SSCC), articles and batches to goods receipt |
+| INVOIC (invoice) | supplier to warehouse | Calculates it again to the cent. The warehouse takes it only for a delivery it knows |
+| IFTMIN (transport order) | warehouse to carrier | Writes it, checks it like a partner's message, and keeps it until the carrier has it |
+| CONTRL (acknowledgement) | bridge to supplier | Says "accepted", or "refused" with every place that is wrong |
 
-All of them in version D.96A (CONTRL: D.3), with made-up data only.
+All of them are in version D.96A (CONTRL: D.3). The data in this repository is made up.
 
 ```mermaid
 flowchart LR
@@ -34,11 +34,11 @@ flowchart LR
 
 | | |
 |---|---|
-| **What it shows** | A real B2B format, read and written with a proper library. Every problem reported at once, with its position. Transactional outbox, retries, idempotency on both sides. Money in `BigDecimal`. Metrics and structured logs for whoever has to run it |
-| **Stack** | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28, PostgreSQL 18, Flyway, `JdbcClient`, Testcontainers, Docker Compose, GitHub Actions |
-| **Tests** | 203: 133 in `edifact-core`, 45 in `bridge-service` and 25 in `wms-stub`. The services run against real PostgreSQL databases. CI also starts the real images and runs the demo with an outage |
-| **Decisions** | Fifteen short [ADRs](docs/adr/README.md): what the problem was, what was chosen, what it costs |
-| **Start reading** | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java), [`InvoiceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/invoic/InvoiceMapper.java) and [`TransportInstructionWriter`](edifact-core/src/main/java/io/github/zeralius/edibridge/iftmin/TransportInstructionWriter.java) |
+| What it shows | A real B2B format, read and written with a library. Every problem is reported at once, with its position. There is a transactional outbox with retries, idempotency on both sides, money in `BigDecimal`, metrics and structured logs |
+| Stack | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28, PostgreSQL 18, Flyway, `JdbcClient`, Testcontainers, Docker Compose, GitHub Actions |
+| Tests | 203: 133 in `edifact-core`, 45 in `bridge-service` and 25 in `wms-stub`. The services run against real PostgreSQL databases. CI also starts the real images and runs the demo with an outage |
+| Decisions | Fifteen short [ADRs](docs/adr/README.md), each with the reasons and what the choice costs |
+| Start reading | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java), [`InvoiceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/invoic/InvoiceMapper.java) and [`TransportInstructionWriter`](edifact-core/src/main/java/io/github/zeralius/edibridge/iftmin/TransportInstructionWriter.java) |
 
 ## Run it
 
@@ -51,15 +51,15 @@ docker compose up -d --build --wait
 java demo/Demo.java --outage
 ```
 
-The demo sends the [samples](samples/README.md) and shows what arrives, as in the picture above. To
-look around yourself:
+The demo sends the [samples](samples/README.md) and shows what arrives, as in the picture above. After
+that you can look at:
 
 - Swagger UI: http://localhost:8095/swagger-ui.html, with examples to send
 - The warehouse: http://localhost:8096/api/v1/expected-deliveries, `/api/v1/invoices` and
   `/api/v1/shipments`
 - Metrics: http://localhost:8095/actuator/prometheus
-- Logs: `docker compose logs bridge`, one JSON object per line. Search for an interchange's reference
-  and you have its whole story.
+- Logs: `docker compose logs bridge`, one JSON object per line. An interchange's reference is in
+  the field `interchange`.
 
 The [walkthrough](docs/walkthrough.md) does every step with `curl` and explains the answers and the
 checks. Written-down runs, with outages and killed processes: [M2](docs/m2-end-to-end-run.md),
@@ -67,19 +67,18 @@ checks. Written-down runs, with outages and killed processes: [M2](docs/m2-end-t
 
 ## The decisions that matter most
 
-- **The partner's "accepted" and the delivery to the warehouse are one database transaction.** What was
-  accepted can't get lost, whatever goes down. ([ADR 0006](docs/adr/0006-outbox-to-the-wms.md))
-- **A resend is not a reused reference.** The same file again gets the same answer. Another file under
-  the same reference is refused, because dropping it would lose a delivery.
-  ([ADR 0007](docs/adr/0007-duplicate-interchanges.md))
-- **Every problem at once.** A partner who fixes one error per round trip takes a week to go live.
+- The bridge stores the partner's "accepted" and the order to deliver in one database transaction, so
+  an accepted document survives an outage or a crash. ([ADR 0006](docs/adr/0006-outbox-to-the-wms.md))
+- The same file again gets the same answer. Another file under a used reference is refused, because
+  dropping it would lose a delivery. ([ADR 0007](docs/adr/0007-duplicate-interchanges.md))
+- A partner hears about every problem in a file at once, instead of one per round trip.
   ([ADR 0003](docs/adr/0003-collect-all-problems.md))
-- **The bridge reads its own output before a carrier does.** A message that fails is never stored.
-  ([ADR 0011](docs/adr/0011-iftmin-output.md))
-- **Only the warehouse knows its deliveries.** So it decides about an invoice, and while it is down the
-  invoice waits. ([ADR 0013](docs/adr/0013-invoice-and-its-delivery.md))
-- **Sums exact, products within a cent.** Rounding can't move them further.
-  ([ADR 0014](docs/adr/0014-invoice-amounts.md))
+- The bridge reads its own IFTMIN back before a carrier can fetch it. A message that fails is never
+  stored. ([ADR 0011](docs/adr/0011-iftmin-output.md))
+- Only the warehouse knows its deliveries, so it decides whether an invoice fits one. While it is down
+  the invoice waits. ([ADR 0013](docs/adr/0013-invoice-and-its-delivery.md))
+- The sums on an invoice must be exact, and products less than a cent off, because rounding can't move
+  them further. ([ADR 0014](docs/adr/0014-invoice-amounts.md))
 
 ## Project layout
 
@@ -92,8 +91,8 @@ demo/             one Java file that sends the samples and shows what happens
 docs/             plan, ADRs, walkthrough, and written-down end-to-end runs
 ```
 
-The core has no Spring in it on purpose. It can be used in a batch job, a Kafka consumer or a CLI
-just as well, and its tests run in seconds.
+The core has no Spring in it, so a batch job or a Kafka consumer could use it too, and its tests run
+in seconds.
 
 ## Build and test
 
@@ -120,14 +119,14 @@ Coverage reports land in `*/target/site/jacoco/index.html`.
 - The CONTRL is in the answer to the request. Sending it to the partner over AS2 or SFTP is left to
   the gateway in front, like all transport.
 - No credit notes, no allowances or charges on a whole invoice, no prepaid amounts, no invoices from
-  carriers. All of them are refused, not ignored.
+  carriers. The bridge refuses all of them.
 - A partner whose invoice the warehouse refuses hears nothing from the bridge. There is no APERAK.
 - A shipment can't be changed or cancelled once the bridge has taken it.
 - The IFTMIN has no place for dangerous goods, temperatures, contacts or terms of payment, and no
   character outside ISO 8859-1. No carrier's system has read one yet.
 - Interchanges, delivered documents and messages to carriers are never deleted.
-- Metrics are there, alert rules and a dashboard are not.
-  ([ADR 0015](docs/adr/0015-metrics-and-logs.md) has a first set of rules.)
+- There are no alert rules and no dashboard for the metrics.
+  [ADR 0015](docs/adr/0015-metrics-and-logs.md) has a first set of rules.
 
 ## How this was built
 

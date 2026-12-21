@@ -5,8 +5,6 @@ Every step of the [demo](../demo/Demo.java) by hand, with `curl`. Start the serv
 
 ## A despatch advice
 
-Send it a despatch advice:
-
 ```bash
 curl -s -X POST localhost:8095/api/v1/interchanges \
   -H 'Content-Type: application/EDIFACT' \
@@ -46,13 +44,13 @@ curl -s localhost:8096/api/v1/handling-units/395200000000000012
 
 (Shortened.) Things to try next:
 
-- **Send the same file again.** Same answer, with the header `Idempotent-Replayed: true`, and the
+- Send the same file again. You get the same answer, with the header `Idempotent-Replayed: true`, and the
   warehouse still has one delivery.
-- **Stop the warehouse** (`docker compose stop wms-stub`), send a file with another control reference
+- Stop the warehouse (`docker compose stop wms-stub`), send a file with another control reference
   and delivery number, and look at `GET /api/v1/interchanges/{id}` (the `Location` header of the
   answer): the delivery is `PENDING`, with the last error and the time of the next attempt. Start the
   warehouse again and it arrives.
-- **Send a broken file**, see below.
+- Send a broken file, see below.
 
 [`m2-end-to-end-run.md`](m2-end-to-end-run.md) shows all of this with its results.
 
@@ -163,9 +161,9 @@ The answer also has the CONTRL for the partner's EDI system, which points to the
 `UCS+9'UCD+12+3:1'` is "segment 9, second data element (the tag counts as 1), first component: invalid
 value".
 
-## Without any effect
+## Checking without delivering
 
-Two endpoints only check and convert. Nothing is stored or delivered:
+Two endpoints store and deliver nothing:
 
 - `POST /api/v1/conversions` answers `200` with the JSON the bridge makes of the interchange
   ([example](../bridge-service/src/test/resources/expected/two-pallets.json)), or the same `422`.
@@ -174,13 +172,13 @@ Two endpoints only check and convert. Nothing is stored or delivered:
 
 ## What gets checked
 
-Three layers, and all three report into one list:
+There are three layers, and all of them report into one list:
 
-1. **EDIFACT syntax and envelope** (StAEDI): delimiters, UNB/UNZ and UNH/UNT control references and
+1. EDIFACT syntax and envelope (StAEDI): delimiters, UNB/UNZ and UNH/UNT control references and
    counts, characters allowed by the syntax level.
-2. **The message structure** (StAEDI with a [schema per message](../edifact-core/src/main/resources/edifact/D96A)):
+2. The message structure (StAEDI with a [schema per message](../edifact-core/src/main/resources/edifact/D96A)):
    segment order and segment groups, mandatory segments and elements, lengths, numeric fields.
-3. **Business content** (`DespatchAdviceMapper`, `InvoiceMapper`): GS1 check digits, real calendar
+3. Business content (`DespatchAdviceMapper`, `InvoiceMapper`): GS1 check digits, real calendar
    dates, a quantity and an article ID on every line, the CNT line count. In a despatch advice also
    packing levels that point to a parent that exists, and SSCCs that are unique. In an invoice, that
    the line amounts, the VAT per rate and the totals are what they should be, to the cent.
