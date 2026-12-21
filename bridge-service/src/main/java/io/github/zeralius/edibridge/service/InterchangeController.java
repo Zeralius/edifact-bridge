@@ -70,8 +70,10 @@ class InterchangeController {
               content =
                   @Content(
                       mediaType = MediaType.TEXT_PLAIN_VALUE,
-                      examples =
-                          @ExampleObject(name = "despatch advice", value = Examples.DESADV))))
+                      examples = {
+                        @ExampleObject(name = "despatch advice", value = Examples.DESADV),
+                        @ExampleObject(name = "invoice", value = Examples.INVOIC)
+                      })))
   ResponseEntity<?> receive(@RequestBody String edifact) {
     InterchangeTooLargeException.check(edifact, properties.maxInterchangeSize());
     Receipt receipt = intake.receive(edifact);

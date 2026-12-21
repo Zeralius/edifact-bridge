@@ -72,6 +72,72 @@ class InterchangeApiTest {
   }
 
   @Test
+  void deliversAnInvoice() {
+    // As it is, like the despatch advice above
+    MvcTestResult result = send(sample("invoic/two-rates.edi"));
+
+    assertThat(result).hasStatus(HttpStatus.ACCEPTED);
+    Request request = awaitRequests("INV-2026-0456", 1).getFirst();
+    assertThat(request.path()).isEqualTo("/api/v1/invoices");
+    JsonAssert.comparator(JsonCompareMode.STRICT)
+        .assertIsMatch(sample("wms/invoice-notice.json"), request.body());
+    awaitDelivery(result, "DELIVERED");
+    assertThat(show(result))
+        .bodyJson()
+        .extractingPath("$.deliveries[0].documentType")
+        .isEqualTo("INVOICE");
+  }
+
+  @Test
+  void holdsAnInvoiceBackUntilEveryDeliveryItIsAboutHasArrived() {
+    String other = document + "-B";
+    wms.plan(other, 503, 503, 503);
+    MvcTestResult first = send(advice());
+    awaitDelivery(first, "DELIVERED");
+    send(advice().replace(reference, reference + "B").replace(document, other));
+    awaitRequests(other, 1);
+
+    MvcTestResult invoice =
+        send(
+            invoice()
+                .replace(
+                    "RFF+AAK:" + document + "'",
+                    "RFF+AAK:" + document + "'\nRFF+AAK:" + other + "'")
+                .replace("UNT+52+1'", "UNT+53+1'"));
+
+    awaitDelivery(invoice, "DELIVERED");
+    // Four attempts for the second advice, and the invoice only after the last one
+    assertThat(wms.requestsFor(other)).hasSize(4);
+    assertThat(wms.all().indexOf(wms.requestsFor("INV-" + number).getFirst()))
+        .isGreaterThan(wms.all().indexOf(wms.requestsFor(other).getLast()));
+    assertThat(wms.requestsFor("INV-" + number)).hasSize(1);
+  }
+
+  @Test
+  void keepsAnInvoiceWhileTheWarehouseThatKnowsTheDeliveriesIsDown() {
+    wms.plan("INV-" + number, 503, 503);
+
+    MvcTestResult result = send(invoice());
+
+    // The amounts are right, and that is all the answer says
+    assertThat(result).hasStatus(HttpStatus.ACCEPTED);
+    awaitDelivery(result, "DELIVERED");
+    assertThat(wms.requestsFor("INV-" + number)).hasSize(3);
+  }
+
+  @Test
+  void parksAnInvoiceForAnUnknownDeliveryUntilItIsKnown() {
+    wms.plan("INV-" + number, 409);
+    MvcTestResult result = send(invoice());
+    awaitDelivery(result, "PARKED");
+
+    assertThat(mvc.post().uri(location(result) + "/retries").exchange())
+        .hasStatus(HttpStatus.ACCEPTED);
+
+    awaitDelivery(result, "DELIVERED");
+  }
+
+  @Test
   void servesTheContrlAsEdifact() throws UnsupportedEncodingException {
     MvcTestResult result = send(advice());
 
@@ -268,6 +334,14 @@ class InterchangeApiTest {
   private String advice() {
     return sample("desadv/two-pallets.edi")
         .replace("DSP0000123", reference)
+        .replace("DES-2026-0815", document);
+  }
+
+  /** The valid invoice, for this test's own document. */
+  private String invoice() {
+    return sample("invoic/two-rates.edi")
+        .replace("INV0000456", "INV" + number)
+        .replace("INV-2026-0456", "INV-" + number)
         .replace("DES-2026-0815", document);
   }
 

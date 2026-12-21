@@ -58,8 +58,10 @@ class ConversionController {
               content =
                   @Content(
                       mediaType = MediaType.TEXT_PLAIN_VALUE,
-                      examples =
-                          @ExampleObject(name = "despatch advice", value = Examples.DESADV))))
+                      examples = {
+                        @ExampleObject(name = "despatch advice", value = Examples.DESADV),
+                        @ExampleObject(name = "invoice", value = Examples.INVOIC)
+                      })))
   ResponseEntity<?> convert(@RequestBody String edifact) {
     InterchangeTooLargeException.check(edifact, properties.maxInterchangeSize());
     Conversion conversion = converter.convert(edifact);
@@ -75,11 +77,12 @@ class ConversionController {
     }
     var interchange = conversion.interchange().orElseThrow();
     log.info(
-        "Interchange {} from {} converted: {} despatch advice(s)",
+        "Interchange {} from {} converted: {} despatch advice(s), {} invoice(s)",
         interchange.controlReference(),
         interchange.sender().id(),
-        conversion.despatchAdvices().size());
-    return ResponseEntity.ok(ConversionResponse.of(interchange, conversion.despatchAdvices()));
+        conversion.despatchAdvices().size(),
+        conversion.invoices().size());
+    return ResponseEntity.ok(ConversionResponse.of(interchange, conversion));
   }
 
   @PostMapping(

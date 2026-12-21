@@ -6,6 +6,7 @@ import io.github.zeralius.edibridge.contrl.ContrlWriter;
 import io.github.zeralius.edibridge.desadv.DespatchAdvice;
 import io.github.zeralius.edibridge.edifact.Interchange;
 import io.github.zeralius.edibridge.edifact.Problem;
+import io.github.zeralius.edibridge.invoic.Invoice;
 import io.github.zeralius.edibridge.service.StoredInterchange.Status;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -91,7 +92,7 @@ class Intake {
       var accepted = answer(interchange, hash, List.of());
       if (store.insert(accepted, edifact)) {
         if (!interchange.test()) {
-          deliver(accepted, interchange, conversion.despatchAdvices());
+          deliver(accepted, interchange, conversion);
         }
         return Receipt.of(accepted, false);
       }
@@ -125,14 +126,32 @@ class Intake {
         Instant.now().truncatedTo(ChronoUnit.MICROS)); // as precise as PostgreSQL stores it
   }
 
-  private void deliver(
-      StoredInterchange stored, Interchange interchange, List<DespatchAdvice> advices) {
+  private void deliver(StoredInterchange stored, Interchange interchange, Conversion conversion) {
     var envelope = ConversionResponse.Envelope.of(interchange);
-    for (DespatchAdvice advice : advices) {
-      // A replacement or cancellation must not overtake the advice it is about
-      String orderingKey = interchange.sender().id() + "/" + advice.number();
-      outbox.add(stored.id(), advice.number(), orderingKey, new DeliveryNotice(envelope, advice));
+    // A replacement or cancellation must not overtake the advice it is about
+    for (DespatchAdvice advice : conversion.despatchAdvices()) {
+      outbox.add(
+          stored.id(),
+          DocumentType.DESPATCH_ADVICE,
+          advice.number(),
+          List.of(orderingKey(interchange, advice.number())),
+          new DeliveryNotice(envelope, advice));
     }
+    // Nor must an invoice: the warehouse refuses one for a delivery it doesn't know (yet)
+    for (Invoice invoice : conversion.invoices()) {
+      outbox.add(
+          stored.id(),
+          DocumentType.INVOICE,
+          invoice.number(),
+          invoice.deliveryNumbers().stream()
+              .map(delivery -> orderingKey(interchange, delivery))
+              .toList(),
+          new InvoiceNotice(envelope, invoice));
+    }
+  }
+
+  private static String orderingKey(Interchange interchange, String deliveryNumber) {
+    return interchange.sender().id() + "/" + deliveryNumber;
   }
 
   private static Problem reused(StoredInterchange other) {

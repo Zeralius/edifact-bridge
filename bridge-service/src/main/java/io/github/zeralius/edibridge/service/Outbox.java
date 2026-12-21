@@ -30,7 +30,13 @@ class Outbox {
   }
 
   /** A delivery that is due. */
-  record Due(long id, UUID messageId, String documentNumber, String payload, int attempts) {}
+  record Due(
+      long id,
+      UUID messageId,
+      DocumentType documentType,
+      String documentNumber,
+      String payload,
+      int attempts) {}
 
   enum Status {
     /** Waiting for its first or next attempt. */
@@ -49,6 +55,7 @@ class Outbox {
    */
   record Delivery(
       UUID messageId,
+      DocumentType documentType,
       String documentNumber,
       Status status,
       int attempts,
@@ -60,38 +67,44 @@ class Outbox {
    * Queues a document. Must be called inside a transaction: without one, it could not be tied to
    * the interchange.
    *
-   * @param orderingKey documents with the same key are delivered in the order they were added
+   * @param orderingKeys documents that share a key are delivered in the order they were added
    */
   @Transactional(propagation = Propagation.MANDATORY)
-  public void add(UUID interchange, String documentNumber, String orderingKey, Object document) {
+  public void add(
+      UUID interchange,
+      DocumentType type,
+      String documentNumber,
+      List<String> orderingKeys,
+      Object document) {
     jdbc.sql(
             """
             INSERT INTO outbox_deliveries
-              (message_id, interchange_id, document_number, ordering_key, payload)
-            VALUES (:messageId, :interchange, :documentNumber, :orderingKey, :payload)
+              (message_id, interchange_id, document_type, document_number, ordering_keys, payload)
+            VALUES (:messageId, :interchange, :type, :documentNumber, :orderingKeys, :payload)
             """)
         .param("messageId", UUID.randomUUID())
         .param("interchange", interchange)
+        .param("type", type.name())
         .param("documentNumber", documentNumber)
-        .param("orderingKey", orderingKey)
+        .param("orderingKeys", orderingKeys.toArray(String[]::new))
         .param("payload", json.writeValueAsString(document))
         .update();
   }
 
   /**
    * Locks the next delivery that is due until the transaction ends. Skips those another instance is
-   * working on, and those that have to wait for an earlier one with the same ordering key.
+   * working on, and those that have to wait for an earlier one that shares an ordering key.
    */
   @Transactional(propagation = Propagation.MANDATORY)
   public Optional<Due> lockNext() {
     return jdbc.sql(
             """
-            SELECT id, message_id, document_number, payload, attempts
+            SELECT id, message_id, document_type, document_number, payload, attempts
             FROM outbox_deliveries o
             WHERE status = 'PENDING' AND next_attempt_at <= now()
               AND NOT EXISTS (
                 SELECT 1 FROM outbox_deliveries earlier
-                WHERE earlier.status = 'PENDING' AND earlier.ordering_key = o.ordering_key
+                WHERE earlier.status = 'PENDING' AND earlier.ordering_keys && o.ordering_keys
                   AND earlier.id < o.id)
             ORDER BY id
             LIMIT 1
@@ -153,7 +166,8 @@ class Outbox {
   List<Delivery> deliveriesOf(UUID interchange) {
     return jdbc.sql(
             """
-            SELECT message_id, document_number, status, attempts, last_error, delivered_at,
+            SELECT message_id, document_type, document_number, status, attempts, last_error,
+                   delivered_at,
                    CASE WHEN status = 'PENDING' THEN next_attempt_at END AS next_attempt_at
             FROM outbox_deliveries
             WHERE interchange_id = :interchange
@@ -163,6 +177,7 @@ class Outbox {
         .query((rs, row) ->
             new Delivery(
                 rs.getObject("message_id", UUID.class),
+                DocumentType.valueOf(rs.getString("document_type")),
                 rs.getString("document_number"),
                 Status.valueOf(rs.getString("status")),
                 rs.getInt("attempts"),
