@@ -56,6 +56,10 @@ enum SyntaxErrorCode {
       case "CONTROL_REFERENCE_MISMATCH" -> REFERENCES_DO_NOT_MATCH;
       case "CONTROL_COUNT_DOES_NOT_MATCH_ACTUAL_COUNT" -> CONTROL_COUNT_DOES_NOT_MATCH;
       case "INVALID_CODE_VALUE", "INVALID_DATE", "INVALID_TIME" -> INVALID_VALUE;
+      case "INVALID_NUMBER" -> INVALID_TYPE_OF_CHARACTER;
+      case "DUPLICATE_VALUE" -> TOO_MANY_SEGMENT_REPETITIONS;
+      case "DUPLICATE_VAT_TOTAL" -> TOO_MANY_GROUP_REPETITIONS;
+      case "MORE_THAN_ONE_INTERCHANGE" -> UNSPECIFIED; // no code says it; the API answer does
       // the bridge's own codes
       case "NO_TRAILER",
           "NO_LINES",
@@ -76,7 +80,9 @@ enum SyntaxErrorCode {
           "INVALID_AMOUNT",
           "INVALID_CURRENCY",
           "INVALID_PACKAGE_COUNT",
+          "INVALID_PRICE",
           "INVALID_PRICE_BASIS",
+          "INVALID_QUANTITY",
           "INVALID_VAT_RATE",
           "CURRENCY_MISMATCH",
           "INVOICE_TOTAL_MISMATCH",

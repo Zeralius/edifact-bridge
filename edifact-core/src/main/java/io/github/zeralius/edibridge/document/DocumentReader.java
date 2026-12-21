@@ -1,15 +1,16 @@
 package io.github.zeralius.edibridge.document;
 
 import io.github.zeralius.edibridge.edifact.EdifactDates;
+import io.github.zeralius.edibridge.edifact.EdifactNumbers;
 import io.github.zeralius.edibridge.edifact.Gs1;
 import io.github.zeralius.edibridge.edifact.Message;
 import io.github.zeralius.edibridge.edifact.Problem;
 import io.github.zeralius.edibridge.edifact.Segment;
 import io.github.zeralius.edibridge.edifact.SegmentContainer;
 import io.github.zeralius.edibridge.edifact.SegmentGroup;
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 
 /**
@@ -98,8 +99,8 @@ public final class DocumentReader {
 
   public int lineNumber(Segment lin) {
     try {
-      return new BigDecimal(lin.value(1)).intValueExact();
-    } catch (ArithmeticException | NumberFormatException e) {
+      return EdifactNumbers.parse(lin.value(1)).orElseThrow().intValueExact();
+    } catch (ArithmeticException | NoSuchElementException e) {
       return 0; // the schema already reported a missing or non-numeric line number
     }
   }

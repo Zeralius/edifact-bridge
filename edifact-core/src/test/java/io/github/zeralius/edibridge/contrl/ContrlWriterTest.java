@@ -92,6 +92,14 @@ class ContrlWriterTest {
   }
 
   @Test
+  void namesANumberWithAnExponentAsTheWrongTypeOfCharacter() {
+    String advice =
+        Samples.read("desadv/two-pallets.edi").replace("QTY+12:480:PCE'", "QTY+12:1E9:PCE'");
+
+    assertThat(acknowledge(advice)).contains("UCS+20", "UCD+37+2:2");
+  }
+
+  @Test
   void refusesAMessageTypeItDoesNotSupport() {
     assertThat(acknowledge(Samples.read("orders-not-supported.edi")))
         .contains(
@@ -180,6 +188,19 @@ class ContrlWriterTest {
         Samples.read("desadv/two-pallets.edi").replace("+9520000000011:14+9520000000028:14", "++X");
 
     assertThat(writer.write(read(noSender), List.of(), "CTL0000001", NOW)).isEmpty();
+  }
+
+  @Test
+  void refusesTwoInterchangesUnderTheReferenceOfTheFirst() {
+    String advice = Samples.read("desadv/two-pallets.edi");
+    String second = advice.replace("DSP0000123", "DSP0000124");
+
+    // Only the first can be named in UCI. It is refused, so the partner can't take the silence
+    // about
+    // the second for an acceptance of both.
+    assertThat(acknowledge(advice + second))
+        .contains("UCI+DSP0000123+9520000000011:14+9520000000028:14+4+18")
+        .noneMatch(segment -> segment.contains("DSP0000124"));
   }
 
   /** The CONTRL for this interchange, one entry per segment, after checking it is valid itself. */

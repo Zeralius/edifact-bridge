@@ -1,5 +1,7 @@
 package io.github.zeralius.edibridge.edifact;
 
+import io.xlate.edi.schema.EDIReference;
+import io.xlate.edi.schema.EDISimpleType;
 import io.xlate.edi.stream.EDIInputFactory;
 import io.xlate.edi.stream.EDIStreamEvent;
 import io.xlate.edi.stream.EDIStreamException;
@@ -90,6 +92,10 @@ public class EdifactReader {
     Segment header;
     final List<Message> messages = new ArrayList<>();
     boolean sawTrailer;
+    final List<String> extraInterchanges = new ArrayList<>(); // their references; all are refused
+
+    // the last element StAEDI found wrong, so that it isn't reported twice
+    Location reported;
 
     // the message being read
     Segment messageHeader;
@@ -109,7 +115,10 @@ public class EdifactReader {
           position = positionInMessage(reader.getLocation());
           elements = new ArrayList<>();
         }
-        case ELEMENT_DATA -> addElementData(reader.getLocation(), reader.getText());
+        case ELEMENT_DATA -> {
+          addElementData(reader.getLocation(), reader.getText());
+          checkNumber(reader);
+        }
         case END_SEGMENT -> endSegment(reader);
         case START_LOOP -> {
           open.push(new ArrayList<>());
@@ -120,8 +129,14 @@ public class EdifactReader {
           open.peek().add(new SegmentGroup(openGroups.pop(), children));
         }
         case SEGMENT_ERROR, ELEMENT_DATA_ERROR, ELEMENT_OCCURRENCE_ERROR -> {
-          Problem problem = problem(event, reader);
-          problems.add(messageHeader == null ? problem : problem.inMessage(messageHeader.value(1)));
+          if (extraInterchanges.isEmpty()) {
+            Problem problem = problem(event, reader);
+            problems.add(
+                messageHeader == null ? problem : problem.inMessage(messageHeader.value(1)));
+            if (event == EDIStreamEvent.ELEMENT_DATA_ERROR) {
+              reported = reader.getLocation().copy();
+            }
+          }
         }
         default -> {
           // interchange, group and transaction boundaries are seen as UNB/UNH/UNT/UNZ segments
@@ -148,12 +163,22 @@ public class EdifactReader {
     private void endSegment(EDIStreamReader reader) {
       var segment = new Segment(tag, position, elements);
       switch (tag) {
-        case "UNB" -> header = segment;
+        case "UNB" -> {
+          if (header == null) {
+            header = segment;
+          } else {
+            extraInterchanges.add(segment.value(5));
+          }
+        }
         case "UNZ" -> sawTrailer = true;
         case "UNG", "UNE" -> {
           // functional groups are rare in EDIFACT and carry nothing the bridge needs
         }
-        case "UNH" -> startMessage(segment, reader);
+        case "UNH" -> {
+          if (extraInterchanges.isEmpty()) {
+            startMessage(segment, reader);
+          }
+        }
         case "UNT" -> endMessage();
         default -> {
           if (messageHeader != null) {
@@ -203,6 +228,47 @@ public class EdifactReader {
       messageHeader = null;
     }
 
+    /**
+     * StAEDI accepts {@code 1E9} as a number, and the mappers would calculate with it. Anything
+     * else that isn't a plain number StAEDI reports itself.
+     */
+    private void checkNumber(EDIStreamReader reader) {
+      String value = reader.getText();
+      if (value.isEmpty()
+          || !extraInterchanges.isEmpty()
+          || !isNumeric(reader.getSchemaTypeReference())
+          || EdifactNumbers.isPlain(value)
+          || sameElement(reader.getLocation(), reported)) {
+        return;
+      }
+      Location location = reader.getLocation();
+      var problem =
+          new Problem(
+              "INVALID_NUMBER",
+              "'%s' is not a number as EDIFACT writes it: digits, a decimal mark, a minus sign"
+                  .formatted(value),
+              "",
+              location.getSegmentTag(),
+              positionInMessage(location),
+              location.getElementPosition(),
+              Math.max(location.getComponentPosition(), 1));
+      problems.add(messageHeader == null ? problem : problem.inMessage(messageHeader.value(1)));
+    }
+
+    private static boolean isNumeric(EDIReference reference) {
+      return reference != null
+          && reference.getReferencedType() instanceof EDISimpleType type
+          && (type.getBase() == EDISimpleType.Base.DECIMAL
+              || type.getBase() == EDISimpleType.Base.NUMERIC);
+    }
+
+    private static boolean sameElement(Location a, Location b) {
+      return b != null
+          && a.getSegmentPosition() == b.getSegmentPosition()
+          && a.getElementPosition() == b.getElementPosition()
+          && a.getComponentPosition() == b.getComponentPosition();
+    }
+
     private Problem problem(EDIStreamEvent event, EDIStreamReader reader) {
       Location location = reader.getLocation();
       String code = reader.getErrorType().name();
@@ -243,6 +309,16 @@ public class EdifactReader {
       if (header == null) {
         problems.add(Problem.general("NO_INTERCHANGE", "No UNB segment: not an interchange"));
         return Optional.empty();
+      }
+      if (!extraInterchanges.isEmpty()) {
+        problems.add(
+            Problem.general(
+                "MORE_THAN_ONE_INTERCHANGE",
+                "The input holds %d interchanges (%s, %s); send each in a request of its own. None of them was accepted"
+                    .formatted(
+                        extraInterchanges.size() + 1,
+                        header.value(5),
+                        String.join(", ", extraInterchanges))));
       }
       if (!sawTrailer) {
         problems.add(Problem.general("NO_TRAILER", "The interchange ends without its UNZ segment"));

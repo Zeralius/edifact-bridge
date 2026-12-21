@@ -13,6 +13,7 @@ import io.github.zeralius.edibridge.invoic.Invoice.VatTotal;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -239,6 +240,78 @@ class InvoiceMapperTest {
     assertThat(valid(yen).total()).isEqualTo("111");
     assertThat(codes(yen.replace("MOA+203:101'", "MOA+203:101.5'")))
         .containsExactly("INVALID_AMOUNT");
+  }
+
+  @Test
+  void refusesAVatRateThatIsSummedUpTwice() {
+    // The 7 % group twice: each copy matches the lines, so only counting them shows the mistake
+    String twice =
+        SAMPLE
+            .replace("MOA+124:114.12'\n", "")
+            .replace("MOA+77:1694.72'", "MOA+77:1803.33'")
+            .replace(
+                "MOA+124:5.51'",
+                "MOA+124:5.51'\nTAX+7+VAT+++:::7+S'\nMOA+125:1551.6'\nMOA+124:108.61'")
+            .replace("UNT+52+1'", "UNT+54+1'");
+
+    assertThat(codes(twice)).containsExactly("DUPLICATE_VAT_TOTAL");
+    assertThat(
+            codes(
+                twice
+                    .replace("MOA+79:1580.6'", "MOA+79:1580.6'\nMOA+124:222.73'")
+                    .replace("UNT+54+1'", "UNT+55+1'")))
+        .containsExactly("DUPLICATE_VAT_TOTAL");
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "MOA+77:1694.72', MOA+77:1694.72'|MOA+77:1.00'",
+    "MOA+79:1580.6', MOA+79:1580.6'|MOA+79:1.00'",
+    "MOA+125:29', MOA+125:29'|MOA+125:1.00'",
+    "MOA+203:276', MOA+203:276'|MOA+203:1.00'",
+    "QTY+47:240:PCE', QTY+47:240:PCE'|QTY+47:1:PCE'",
+    "PRI+AAA:1.15::NTP', PRI+AAA:1.15::NTP'|PRI+AAA:9.99::NTP'",
+    "MOA+124:5.51', MOA+124:5.51'|MOA+124:1.00'",
+    "CUX+2:EUR:4', CUX+2:EUR:4'|CUX+2:USD:4'"
+  })
+  void refusesWhatOnlyCountsOnceButIsSentTwice(String once, String twice) {
+    String sent = SAMPLE.replace(once, twice.replace("|", "\n")).replace("UNT+52+1'", "UNT+53+1'");
+
+    assertThat(codes(sent)).contains("DUPLICATE_VALUE");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"MOA+203:1E999999999'", "MOA+203:3792E-1'", "MOA+203:379.2E0'"})
+  @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+  void refusesAnAmountWithAnExponent(String amount) {
+    assertThat(codes(SAMPLE.replace("MOA+203:379.2'", amount))).contains("INVALID_NUMBER");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "QTY+47:1E99999999:PCE'",
+        "PRI+AAA:7.9::NTP:1E9:PCE'",
+        "PRI+AAA:79E-1::NTP:10:PCE'"
+      })
+  @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+  void refusesAQuantityOrPriceWithAnExponent(String segment) {
+    String sent =
+        segment.startsWith("QTY")
+            ? SAMPLE.replace("QTY+47:480:PCE'", segment)
+            : SAMPLE.replace("PRI+AAA:7.9::NTP:10:PCE'", segment);
+
+    assertThat(codes(sent)).contains("INVALID_NUMBER");
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "QTY+47:480:PCE', QTY+47:-480:PCE', INVALID_QUANTITY",
+    "PRI+AAA:7.9::NTP:10:PCE', PRI+AAA:-7.9::NTP:10:PCE', INVALID_PRICE"
+  })
+  void refusesANegativeQuantityOrPrice(String original, String negative, String code) {
+    // -480 x -7.9 per 10 would still come to 379.20
+    assertThat(codes(SAMPLE.replace(original, negative))).contains(code);
   }
 
   /** The smallest invoice: one line at one rate. */

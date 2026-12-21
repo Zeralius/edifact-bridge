@@ -2,6 +2,7 @@ package io.github.zeralius.edibridge.invoic;
 
 import io.github.zeralius.edibridge.document.DocumentReader;
 import io.github.zeralius.edibridge.document.DocumentReader.ArticleNumbers;
+import io.github.zeralius.edibridge.edifact.EdifactNumbers;
 import io.github.zeralius.edibridge.edifact.Message;
 import io.github.zeralius.edibridge.edifact.Problem;
 import io.github.zeralius.edibridge.edifact.Segment;
@@ -13,6 +14,7 @@ import io.github.zeralius.edibridge.invoic.Invoice.VatTotal;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Currency;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -84,7 +86,10 @@ public final class InvoiceMapper {
       readCurrency(bgm);
       List<Segment> references = triggers(message, "SG1");
       List<String> deliveries = deliveryNumbers(references);
-      VatRate commonRate = vatSegment(message, "SG6").map(this::rate).orElse(null);
+      VatRate commonRate =
+          once(vatSegments(message, "SG6"), "the VAT rate for every line")
+              .map(this::rate)
+              .orElse(null);
       List<Line> lines =
           message.groups("SG25").stream()
               .map(sg25 -> line(sg25, commonRate, deliveries.isEmpty()))
@@ -159,7 +164,9 @@ public final class InvoiceMapper {
 
     private void readCurrency(Segment bgm) {
       Optional<Segment> cux =
-          triggers(message, "SG7").stream().filter(segment -> segment.has(1, 1, "2")).findFirst();
+          once(
+              triggers(message, "SG7").stream().filter(segment -> segment.has(1, 1, "2")).toList(),
+              "the currency");
       if (cux.isEmpty()) {
         reader.report(
             Problem.at(bgm, "MISSING_CURRENCY", "The invoice doesn't name its currency (CUX+2)"));
@@ -182,18 +189,24 @@ public final class InvoiceMapper {
     private Line line(SegmentGroup sg25, VatRate commonRate, boolean mustNameDelivery) {
       Segment lin = sg25.trigger();
       ArticleNumbers article = reader.articleNumbers(sg25);
-      Optional<Segment> qty = sg25.segment("QTY", segment -> segment.has(1, 1, "47"));
+      Optional<Segment> qty =
+          once(
+              sg25.segments("QTY").stream().filter(segment -> segment.has(1, 1, "47")).toList(),
+              "the billed quantity of line " + lin.value(1));
       if (qty.isEmpty()) {
         reportLine(lin, "MISSING_QUANTITY", "has no billed quantity (QTY+47)");
       }
       Optional<Segment> pri =
-          triggers(sg25, "SG28").stream()
-              .filter(segment -> segment.has(1, 1, "AAA") && !segment.value(1, 2).isEmpty())
-              .findFirst();
+          once(
+              triggers(sg25, "SG28").stream()
+                  .filter(segment -> segment.has(1, 1, "AAA") && !segment.value(1, 2).isEmpty())
+                  .toList(),
+              "the net price of line " + lin.value(1));
       if (pri.isEmpty()) {
         reportLine(lin, "MISSING_PRICE", "has no net price (PRI+AAA)");
       }
-      Optional<Segment> tax = vatSegment(sg25, "SG33");
+      Optional<Segment> tax =
+          once(vatSegments(sg25, "SG33"), "the VAT rate of line " + lin.value(1));
       if (tax.isEmpty() && commonRate == null) {
         reportLine(lin, "MISSING_VAT_RATE", "has no VAT rate (TAX+7+VAT)");
       }
@@ -213,9 +226,9 @@ public final class InvoiceMapper {
               article.supplier(),
               article.buyer(),
               sg25.segment("IMD").map(imd -> imd.value(3, 4)).orElse(""),
-              qty.map(segment -> number(segment.value(1, 2))).orElse(null),
+              qty.map(segment -> positive(segment, "INVALID_QUANTITY", "quantity")).orElse(null),
               qty.map(segment -> segment.value(1, 3)).orElse(""),
-              pri.map(segment -> number(segment.value(1, 2))).orElse(null),
+              pri.map(segment -> positive(segment, "INVALID_PRICE", "price")).orElse(null),
               pri.map(this::priceBasis).orElse(null),
               value(amount),
               tax.isPresent() ? rate(tax.get()) : commonRate,
@@ -263,14 +276,16 @@ public final class InvoiceMapper {
             sent -> checkSum(sent, sum, "LINES_TOTAL_MISMATCH", "The line amounts"));
       }
 
+      List<SegmentGroup> vatGroups =
+          message.groups("SG50").stream().filter(sg50 -> sg50.trigger().has(2, 1, "VAT")).toList();
       List<VatTotal> vatTotals =
-          message.groups("SG50").stream()
-              .filter(sg50 -> sg50.trigger().has(2, 1, "VAT"))
-              .map(sg50 -> vatTotal(sg50, complete ? lines : List.of()))
-              .toList();
+          vatGroups.stream().map(sg50 -> vatTotal(sg50, complete ? lines : List.of())).toList();
       if (vatTotals.stream()
           .anyMatch(vat -> vat.rate() == null || vat.taxable() == null || vat.tax() == null)) {
         return vatTotals; // reported already
+      }
+      if (hasDuplicateRates(vatGroups, vatTotals)) {
+        return vatTotals; // the sums of the rates would count one of them twice
       }
       lines.stream()
           .map(Line::vat)
@@ -305,6 +320,30 @@ public final class InvoiceMapper {
                     "Prepaid amounts are not supported. The lines and the VAT"));
       }
       return vatTotals;
+    }
+
+    /**
+     * Each rate's group is compared with the lines at that rate, so a group that is there twice
+     * passes that check twice. Only counting finds it.
+     *
+     * @param vatGroups the groups the totals were read from, in the same order
+     */
+    private boolean hasDuplicateRates(List<SegmentGroup> vatGroups, List<VatTotal> vatTotals) {
+      Set<VatRate> seen = new HashSet<>();
+      boolean duplicate = false;
+      for (int i = 0; i < vatTotals.size(); i++) {
+        VatRate rate = vatTotals.get(i).rate();
+        if (!seen.add(rate)) {
+          duplicate = true;
+          reader.report(
+              Problem.at(
+                  vatGroups.get(i).trigger(),
+                  "DUPLICATE_VAT_TOTAL",
+                  "There is more than one VAT total for %s; send one per rate"
+                      .formatted(text(rate))));
+        }
+      }
+      return duplicate;
     }
 
     /** One rate's totals, compared with the lines at that rate. No lines means: don't compare. */
@@ -382,10 +421,40 @@ public final class InvoiceMapper {
     }
 
     private Optional<Amount> optional(List<Segment> amounts, String qualifier) {
-      return amounts.stream()
-          .filter(moa -> isAmount(moa, qualifier))
-          .findFirst()
+      return once(
+              amounts.stream().filter(moa -> isAmount(moa, qualifier)).toList(), "MOA+" + qualifier)
           .flatMap(this::amount);
+    }
+
+    /**
+     * The one segment of these; reports every further one. Only one of them could count, and the
+     * partner may have meant another.
+     */
+    private Optional<Segment> once(List<Segment> found, String what) {
+      for (Segment more : found.stream().skip(1).toList()) {
+        reader.report(
+            Problem.at(
+                more,
+                "DUPLICATE_VALUE",
+                "The message has %s more than once; send it once".formatted(what)));
+      }
+      return found.stream().findFirst();
+    }
+
+    /** A quantity or a price; an invoice with negative ones would be a credit note. */
+    private BigDecimal positive(Segment segment, String code, String what) {
+      BigDecimal value = number(segment.value(1, 2));
+      if (value != null && value.signum() < 0) {
+        reader.report(
+            Problem.at(
+                segment,
+                1,
+                2,
+                code,
+                "A %s can't be negative in an invoice: %s".formatted(what, value.toPlainString())));
+        return null;
+      }
+      return value;
     }
 
     private static boolean isAmount(Segment moa, String qualifier) {
@@ -468,13 +537,9 @@ public final class InvoiceMapper {
     }
   }
 
-  /** EDIFACT allows a comma as the decimal mark. Null if it isn't a number. */
+  /** Null if it isn't a number. The reader has reported that already. */
   private static BigDecimal number(String value) {
-    try {
-      return new BigDecimal(value.replace(',', '.'));
-    } catch (NumberFormatException e) {
-      return null; // the schema already reported it
-    }
+    return EdifactNumbers.parse(value).orElse(null);
   }
 
   private static BigDecimal sum(Stream<BigDecimal> amounts) {
@@ -490,10 +555,10 @@ public final class InvoiceMapper {
     return container.groups(group).stream().map(SegmentGroup::trigger).toList();
   }
 
-  private static Optional<Segment> vatSegment(SegmentContainer container, String group) {
+  private static List<Segment> vatSegments(SegmentContainer container, String group) {
     return triggers(container, group).stream()
         .filter(tax -> tax.has(1, 1, "7") && tax.has(2, 1, "VAT"))
-        .findFirst();
+        .toList();
   }
 
   private static List<String> numbers(List<Segment> references, String type) {

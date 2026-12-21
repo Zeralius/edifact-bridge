@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | What it shows | A real B2B format, read and written with a library. Every problem is reported at once, with its position. There is a transactional outbox with retries, idempotency on both sides, money in `BigDecimal`, metrics and structured logs |
 | Stack | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28, PostgreSQL 18, Flyway, `JdbcClient`, Testcontainers, Docker Compose, GitHub Actions |
-| Tests | 203: 133 in `edifact-core`, 45 in `bridge-service` and 25 in `wms-stub`. The services run against real PostgreSQL databases. CI also starts the real images and runs the demo with an outage |
+| Tests | 236: 164 in `edifact-core`, 47 in `bridge-service` and 25 in `wms-stub`. The services run against real PostgreSQL databases. CI also starts the real images and runs the demo with an outage |
 | Decisions | Fifteen short [ADRs](docs/adr/README.md), each with the reasons and what the choice costs |
 | Start reading | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java), [`InvoiceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/invoic/InvoiceMapper.java) and [`TransportInstructionWriter`](edifact-core/src/main/java/io/github/zeralius/edibridge/iftmin/TransportInstructionWriter.java) |
 
@@ -110,8 +110,9 @@ Coverage reports land in `*/target/site/jacoco/index.html`.
 
 - Inbound only DESADV and INVOIC, both D.96A. Other messages are read and their envelope is checked, then reported as
   `UNSUPPORTED_MESSAGE`.
-- The size limit (2 MB by default, `edibridge.max-interchange-size`) is checked after the body is read.
-  A reverse proxy in front should cap the request size too.
+- The size limit (2 MB by default, `edibridge.max-interchange-size`) is checked only after the whole
+  body is in memory, and shipments from the warehouse have no limit. A reverse proxy in front should
+  cap the request size.
 - Problems that are not about one element carry position 0. A later version may leave those fields
   out.
 - No authentication, neither at the bridge nor at the WMS stub. Compose binds every port to localhost.
@@ -122,6 +123,14 @@ Coverage reports land in `*/target/site/jacoco/index.html`.
   carriers. The bridge refuses all of them.
 - A partner whose invoice the warehouse refuses hears nothing from the bridge. There is no APERAK.
 - A shipment can't be changed or cancelled once the bridge has taken it.
+- A cancelled despatch advice (BGM function 1) without lines is refused with `NO_LINES`.
+- Retrying a parked replacement after a newer one was delivered overwrites the newer one in the
+  warehouse.
+- The containers set no time zone, so the times in the CONTRL and IFTMIN the bridge writes are
+  probably UTC.
+- A GLN in a shipment is checked with `Character.isDigit`, which also takes digits from other scripts.
+  Such a GLN passes the check and then fails in the IFTMIN writer with a 500.
+- A request holds one interchange ([ADR 0016](docs/adr/0016-one-interchange-per-request.md)).
 - The IFTMIN has no place for dangerous goods, temperatures, contacts or terms of payment, and no
   character outside ISO 8859-1. No carrier's system has read one yet.
 - Interchanges, delivered documents and messages to carriers are never deleted.
