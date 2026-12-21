@@ -58,12 +58,17 @@ Out:
 - Integration tests with Testcontainers (PostgreSQL), Docker Compose to run everything. One run with
   valid, broken and duplicate files is written down in [`m2-end-to-end-run.md`](m2-end-to-end-run.md).
 
-### M3: IFTMIN outbound
+### M3: IFTMIN outbound (done)
 
-- The WMS stub publishes "shipment ready" (pallets, weights, pick-up and delivery addresses).
-- The bridge writes an IFTMIN with StAEDI's writer and validates its own output against the schema
-  before it sends it.
-- Golden-file tests for the generated EDIFACT.
+- The WMS stub takes "shipment ready" (pallets, weights, pick-up and delivery addresses, the carrier)
+  and reports it to `POST /api/v1/shipments` at the bridge until it has an answer. A shipment gets one
+  message, however often it is reported ([ADR 0010](adr/0010-shipments-from-the-warehouse.md)).
+- The bridge checks the shipment, writes an IFTMIN with StAEDI's writer, and validates its own output
+  against a D.96A schema before it stores it ([ADR 0011](adr/0011-iftmin-output.md)).
+- Carriers list, fetch and confirm their messages over HTTP. Control references come from a database
+  sequence ([ADR 0012](adr/0012-carriers-fetch-their-messages.md)).
+- Golden-file tests for the generated EDIFACT: delimiters in names, long texts, umlauts, several
+  pallets. One run with everything is written down in [`m3-end-to-end-run.md`](m3-end-to-end-run.md).
 
 ### M4: INVOIC inbound
 
@@ -73,7 +78,8 @@ Out:
 ### M5: ready to show
 
 - Docker images on GHCR, metrics (interchanges accepted and refused per partner and message type),
-  structured logs with the interchange reference.
+  the age of the oldest message a carrier has not fetched, structured logs with the interchange
+  reference.
 - A demo script that sends the samples and shows the WMS state.
 - An optional public demo on a small server, the same way as OrderFlow.
 
@@ -81,6 +87,7 @@ Out:
 
 All samples are written by hand for this project. They follow the D.96A message structure and the
 usual EANCOM conventions (party IDs as GLN with agency 9, SSCC in GIN+BJ, GTIN in LIN with SRV).
+The IFTMIN files are what the bridge has to write, character for character.
 No real company, person, article or order is in them. See [`samples/README.md`](../samples/README.md).
 
 ## Reference material
