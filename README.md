@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | What it shows | A real B2B format, read and written with a library. Every problem is reported at once, with its position. There is a transactional outbox with retries, idempotency on both sides, money in `BigDecimal`, metrics and structured logs |
 | Stack | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28, PostgreSQL 18, Flyway, `JdbcClient`, Testcontainers, Docker Compose, GitHub Actions |
-| Tests | 203: 133 in `edifact-core`, 45 in `bridge-service` and 25 in `wms-stub`. The services run against real PostgreSQL databases. CI also starts the real images and runs the demo with an outage |
+| Tests | 236: 164 in `edifact-core`, 47 in `bridge-service` and 25 in `wms-stub`. The services run against real PostgreSQL databases. CI also starts the real images and runs the demo with an outage |
 | Decisions | Fifteen short [ADRs](docs/adr/README.md), each with the reasons and what the choice costs |
 | Start reading | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java), [`InvoiceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/invoic/InvoiceMapper.java) and [`TransportInstructionWriter`](edifact-core/src/main/java/io/github/zeralius/edibridge/iftmin/TransportInstructionWriter.java) |
 
