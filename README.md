@@ -63,7 +63,7 @@ that you can look at:
 
 The [walkthrough](docs/walkthrough.md) does every step with `curl` and explains the answers and the
 checks. Written-down runs, with outages and killed processes: [M2](docs/m2-end-to-end-run.md),
-[M3](docs/m3-end-to-end-run.md), [M4](docs/m4-end-to-end-run.md).
+[M3](docs/m3-end-to-end-run.md), [M4](docs/m4-end-to-end-run.md), [M5](docs/m5-end-to-end-run.md).
 
 ## The decisions that matter most
 

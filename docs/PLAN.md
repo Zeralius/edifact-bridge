@@ -86,7 +86,8 @@ Out:
   carriers, and for how long; what was parked. JSON logs with the interchange as a field
   ([ADR 0015](adr/0015-metrics-and-logs.md)).
 - A [demo](../demo/Demo.java) that sends the samples and shows what arrives. CI runs it against the
-  real images, with an outage in the middle.
+  real images, with an outage in the middle. A run is written down in
+  [`m5-end-to-end-run.md`](m5-end-to-end-run.md).
 - A short README, and a [walkthrough](walkthrough.md) with every step.
 - A workflow that publishes both images on GHCR. It only runs by hand, and has not run yet.
 

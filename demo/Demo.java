@@ -26,8 +26,8 @@ import java.util.stream.Stream;
  *   java demo/Demo.java --outage   the same, and the warehouse goes down in the middle
  * </pre>
  *
- * <p>Every run uses its own reference numbers, so it can be repeated. The exit code is 1 if an answer
- * isn't the expected one; CI relies on that. Only the JDK is needed.
+ * <p>Every run uses its own reference numbers, so it can be repeated. The exit code is 1 if an
+ * answer isn't the expected one; CI relies on that. Only the JDK is needed.
  */
 public class Demo {
 
@@ -217,7 +217,8 @@ public class Demo {
   }
 
   private static void compose(String... arguments) throws Exception {
-    List<String> command = Stream.concat(Stream.of("docker", "compose"), Stream.of(arguments)).toList();
+    List<String> command =
+        Stream.concat(Stream.of("docker", "compose"), Stream.of(arguments)).toList();
     Process process =
         new ProcessBuilder(command)
             .redirectErrorStream(true)
