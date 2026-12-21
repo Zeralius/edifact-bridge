@@ -26,8 +26,8 @@ import java.util.stream.Stream;
  *   java demo/Demo.java --outage   the same, and the warehouse goes down in the middle
  * </pre>
  *
- * <p>Every run uses its own reference numbers, so it can be repeated. It fails (exit code 1) if an
- * answer isn't the expected one; CI uses that. Only the JDK is needed.
+ * <p>Every run uses its own reference numbers, so it can be repeated. The exit code is 1 if an answer
+ * isn't the expected one; CI relies on that. Only the JDK is needed.
  */
 public class Demo {
 
@@ -71,7 +71,12 @@ public class Demo {
     title("2. The same file comes again");
     HttpResponse<String> again = send(advice, 202);
     expect(again.body().equals(accepted.body()), "the answer is the same", again.body());
-    say("Same answer (Idempotent-Replayed: %s), and still one delivery."
+    String deliveries = get(WAREHOUSE + "/api/v1/expected-deliveries");
+    expect(
+        matches(deliveries, "\"number\":\"" + delivery + "\"").count() == 1,
+        "one delivery " + delivery,
+        deliveries);
+    say("The supplier gets the same answer (Idempotent-Replayed: %s). The warehouse has one delivery."
         .formatted(again.headers().firstValue("Idempotent-Replayed").orElse("missing")));
 
     title("3. The supplier sends the invoice (INVOIC)");
@@ -82,13 +87,14 @@ public class Demo {
     title("4. An invoice that doesn't add up");
     String wrong = sample("invoic/broken-amounts.edi");
     HttpResponse<String> refused = send(wrong, 422);
-    say("Refused, with every problem at once:");
+    say("The answer is 422 and lists nine problems. The first five:");
+    long problems = matches(refused.body(), "\"code\":").count();
+    expect(problems == 9, "nine problems", refused.body());
     show(
         matches(refused.body(), "\"code\":\"([^\"]*)\",\"detail\":\"([^\"]*)\"")
             .map(problem -> "%-27s %s".formatted(problem.group(1), problem.group(2)))
             .limit(5)
-            .toList(),
-        "...");
+            .toList());
 
     if (outage) {
       outage();
@@ -108,6 +114,8 @@ public class Demo {
     show(segments(get(message)).filter(s -> s.matches("(BGM|DTM|CNT|NAD|GID|GIN).*")).toList());
     HttpResponse<String> confirmation = call("PUT", message + "/confirmation", "text/plain", "");
     expect(confirmation.statusCode() == 204, "the carrier can confirm it", confirmation.body());
+    String rest = get(mailbox);
+    expect(!rest.contains(found.group(1)), "a mailbox without " + found.group(1), rest);
     say("The carrier confirms %s, and it leaves the mailbox.".formatted(found.group(1)));
 
     title((outage ? "7" : "6") + ". What the operator sees");
@@ -125,8 +133,9 @@ public class Demo {
     compose("stop", "wms-stub");
     HttpResponse<String> advice = send(advice(run + "2", later), 202);
     HttpResponse<String> invoice = send(invoice(run + "2", later), 202);
-    say("The supplier sends a delivery and its invoice, and doesn't notice: 202, 202.");
+    say("The supplier sends a delivery and its invoice, and gets 202 for both.");
     awaitDelivery(advice, "PENDING", 1);
+    awaitDelivery(invoice, "PENDING", 0);
     say("Both wait in the outbox. The warehouse comes back:");
     compose("start", "wms-stub");
     awaitDelivery(advice, "DELIVERED", 1);
