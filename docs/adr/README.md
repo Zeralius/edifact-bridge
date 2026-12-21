@@ -22,6 +22,7 @@ The format is a light version of
 | [0012](0012-carriers-fetch-their-messages.md) | Carriers fetch their messages over HTTP and confirm them | Accepted |
 | [0013](0013-invoice-and-its-delivery.md) | The warehouse decides whether it knows the delivery, and an invoice waits for that answer | Accepted |
 | [0014](0014-invoice-amounts.md) | The bridge calculates an invoice again, and accepts a product less than a cent away | Accepted |
+| [0015](0015-metrics-and-logs.md) | Four numbers for the operator, and the interchange in every log line | Accepted |
 
 A new record gets the next number. A decision that changes is not edited away: the old record is
 marked "Superseded by 00xx" and the new one explains why.
