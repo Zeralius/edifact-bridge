@@ -11,10 +11,12 @@ import org.springframework.util.unit.DataSize;
  *
  * @param maxInterchangeSize the largest interchange the API accepts; larger ones get 413. A
  *     despatch advice for a full truck is a few hundred kilobytes at most.
+ * @param senderGln the GLN that carriers know the warehouse by; the sender of the messages to them
  * @param wms how to reach the warehouse system
  */
 @ConfigurationProperties("edibridge")
-public record BridgeProperties(@DefaultValue("2MB") DataSize maxInterchangeSize, Wms wms) {
+public record BridgeProperties(
+    @DefaultValue("2MB") DataSize maxInterchangeSize, String senderGln, Wms wms) {
 
   /**
    * Settings under {@code edibridge.wms.*}.
