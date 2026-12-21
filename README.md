@@ -110,8 +110,9 @@ Coverage reports land in `*/target/site/jacoco/index.html`.
 
 - Inbound only DESADV and INVOIC, both D.96A. Other messages are read and their envelope is checked, then reported as
   `UNSUPPORTED_MESSAGE`.
-- The size limit (2 MB by default, `edibridge.max-interchange-size`) is checked after the body is read.
-  A reverse proxy in front should cap the request size too.
+- The size limit (2 MB by default, `edibridge.max-interchange-size`) is checked only after the whole
+  body is in memory, and shipments from the warehouse have no limit. A reverse proxy in front should
+  cap the request size.
 - Problems that are not about one element carry position 0. A later version may leave those fields
   out.
 - No authentication, neither at the bridge nor at the WMS stub. Compose binds every port to localhost.
@@ -122,6 +123,14 @@ Coverage reports land in `*/target/site/jacoco/index.html`.
   carriers. The bridge refuses all of them.
 - A partner whose invoice the warehouse refuses hears nothing from the bridge. There is no APERAK.
 - A shipment can't be changed or cancelled once the bridge has taken it.
+- A cancelled despatch advice (BGM function 1) without lines is refused with `NO_LINES`.
+- Retrying a parked replacement after a newer one was delivered overwrites the newer one in the
+  warehouse.
+- The containers set no time zone, so the times in the CONTRL and IFTMIN the bridge writes are
+  probably UTC.
+- A GLN in a shipment is checked with `Character.isDigit`, which also takes digits from other scripts.
+  Such a GLN passes the check and then fails in the IFTMIN writer with a 500.
+- A request holds one interchange ([ADR 0016](docs/adr/0016-one-interchange-per-request.md)).
 - The IFTMIN has no place for dangerous goods, temperatures, contacts or terms of payment, and no
   character outside ISO 8859-1. No carrier's system has read one yet.
 - Interchanges, delivered documents and messages to carriers are never deleted.

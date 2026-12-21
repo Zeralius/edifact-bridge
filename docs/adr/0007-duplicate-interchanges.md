@@ -30,6 +30,8 @@ An **accepted** interchange is identified by its sender (ID and qualifier) and c
   WMS. It doesn't use up the reference of the real one either.
 - A unique index in PostgreSQL enforces all this, so it also holds when the same file arrives twice at
   the same moment, or at two instances of the bridge.
+- A request with more than one interchange is refused as a whole, under the reference of the first
+  ([ADR 0016](0016-one-interchange-per-request.md)).
 
 ## Why
 
