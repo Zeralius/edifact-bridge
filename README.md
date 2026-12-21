@@ -23,7 +23,7 @@ Invoices (INVOIC) follow. See the [plan](docs/PLAN.md).
 |---|---|
 | **What it shows** | Reading and writing a real B2B format with a proper library, validation that collects every problem with its exact position, transactional outbox with retries, idempotency on both sides, EDIFACT acknowledgements (CONTRL), output that is checked before it leaves (IFTMIN, golden files), integration tests against a real PostgreSQL |
 | **Stack** | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28 for EDIFACT, PostgreSQL 18 with Flyway and `JdbcClient`, Testcontainers, springdoc for the API docs |
-| **Tests** | 146: 94 in `edifact-core` (reader, GS1 check digits, DESADV mapping and checks, CONTRL, IFTMIN), 35 in `bridge-service` and 17 in `wms-stub` (API and database, with Testcontainers) |
+| **Tests** | 147: 94 in `edifact-core` (reader, GS1 check digits, DESADV mapping and checks, CONTRL, IFTMIN), 36 in `bridge-service` and 17 in `wms-stub` (API and database, with Testcontainers) |
 | **Decisions** | Twelve [ADRs](docs/adr/README.md) |
 | **Start reading** | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java) [`DespatchAdviceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/desadv/DespatchAdviceMapper.java) and [`TransportInstructionWriter`](edifact-core/src/main/java/io/github/zeralius/edibridge/iftmin/TransportInstructionWriter.java) |
 
