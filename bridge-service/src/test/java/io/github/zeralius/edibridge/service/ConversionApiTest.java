@@ -52,6 +52,18 @@ class ConversionApiTest {
   }
 
   @Test
+  void refusesAnInvoiceThatDoesNotAddUp() {
+    var result = convert(sample("invoic/broken-amounts.edi"));
+
+    assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+    assertThat(result)
+        .bodyJson()
+        .extractingPath("$.problems[?(@.code == 'LINE_AMOUNT_MISMATCH')].detail")
+        .asArray()
+        .containsExactly("Line 1: 480 x 7.9 per 10 comes to 379.20, but the message says 397.20");
+  }
+
+  @Test
   void refusesSomethingThatIsNotEdifact() {
     var result = convert("Hello, this is not a despatch advice.");
 
@@ -116,8 +128,9 @@ class ConversionApiTest {
   }
 
   @Test
-  void theDocumentedExampleIsValid() {
+  void theDocumentedExamplesAreValid() {
     assertThat(convert(Examples.DESADV)).hasStatus(HttpStatus.OK);
+    assertThat(convert(Examples.INVOIC)).hasStatus(HttpStatus.OK);
   }
 
   @Test

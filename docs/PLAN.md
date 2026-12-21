@@ -16,7 +16,7 @@ In:
   truck. The warehouse uses it to plan goods receipt and to scan SSCC labels.
 - Outbound **IFTMIN** (instruction for transport, D.96A): the warehouse tells a carrier what to pick
   up and where to take it.
-- Inbound **INVOIC** (invoice, D.96A): the carrier or supplier bills the warehouse.
+- Inbound **INVOIC** (invoice, D.96A): the supplier bills a delivery it announced.
 - **CONTRL** acknowledgements, so a partner learns that an interchange was accepted or refused.
 - A small **demo WMS stub**: a separate service with its own database that receives the converted
   documents over REST. It stands in for a real warehouse system, so the bridge can be shown end to end.
@@ -70,10 +70,15 @@ Out:
 - Golden-file tests for the generated EDIFACT: delimiters in names, long texts, umlauts, several
   pallets. One run with everything is written down in [`m3-end-to-end-run.md`](m3-end-to-end-run.md).
 
-### M4: INVOIC inbound
+### M4: INVOIC inbound (done)
 
-- Map invoices (header, lines, VAT, totals) with `BigDecimal` throughout.
-- Checks: line totals add up, VAT per rate adds up, the invoice refers to a known delivery in the WMS.
+- Invoices (header, lines, VAT, totals) are mapped with `BigDecimal` throughout and calculated again:
+  line amounts, VAT per rate, totals ([ADR 0014](adr/0014-invoice-amounts.md)).
+- They go to the WMS stub through the outbox. The stub takes only invoices for deliveries it knows.
+  While it is down an invoice waits, and it never overtakes the despatch advice it is about
+  ([ADR 0013](adr/0013-invoice-and-its-delivery.md)).
+- Only invoices from suppliers, without credit notes and without allowances on the whole invoice. One
+  run with everything is written down in [`m4-end-to-end-run.md`](m4-end-to-end-run.md).
 
 ### M5: ready to show
 

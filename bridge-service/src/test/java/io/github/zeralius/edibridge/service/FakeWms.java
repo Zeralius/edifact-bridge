@@ -18,14 +18,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * A warehouse system that misbehaves on request. It answers 201 unless a test planned something
  * else for a document, and remembers every request. The real stub has its own tests, against the
- * same {@code delivery-notice.json}.
+ * same files in {@code samples/wms}.
  */
 class FakeWms implements AutoCloseable {
 
   /** Takes the document, then drops the connection: the sender can't know whether it arrived. */
   static final int LOSE_THE_ANSWER = -1;
 
-  record Request(String messageId, String contentType, String body) {}
+  record Request(String path, String messageId, String contentType, String body) {}
 
   private final HttpServer server;
   private final List<Request> requests = new CopyOnWriteArrayList<>();
@@ -38,6 +38,7 @@ class FakeWms implements AutoCloseable {
       throw new UncheckedIOException(e);
     }
     server.createContext("/api/v1/expected-deliveries", this::handle);
+    server.createContext("/api/v1/invoices", this::handle);
     server.start();
   }
 
@@ -50,6 +51,11 @@ class FakeWms implements AutoCloseable {
     planned.put(documentNumber, new ConcurrentLinkedQueue<>(Arrays.asList(answers)));
   }
 
+  /** Every request, in the order they came. */
+  List<Request> all() {
+    return List.copyOf(requests);
+  }
+
   /** Every request about the document with this number, in order. */
   List<Request> requestsFor(String documentNumber) {
     return requests.stream().filter(request -> isAbout(request.body(), documentNumber)).toList();
@@ -59,6 +65,7 @@ class FakeWms implements AutoCloseable {
     String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
     requests.add(
         new Request(
+            exchange.getRequestURI().getPath(),
             exchange.getRequestHeaders().getFirst("Idempotency-Key"),
             exchange.getRequestHeaders().getFirst("Content-Type"),
             body));

@@ -20,6 +20,8 @@ The format is a light version of
 | [0010](0010-shipments-from-the-warehouse.md) | The warehouse reports shipments itself, and the shipment number is the key | Accepted |
 | [0011](0011-iftmin-output.md) | The bridge checks its own IFTMIN like a partner's, and refuses what it can't write | Accepted |
 | [0012](0012-carriers-fetch-their-messages.md) | Carriers fetch their messages over HTTP and confirm them | Accepted |
+| [0013](0013-invoice-and-its-delivery.md) | The warehouse decides whether it knows the delivery, and an invoice waits for that answer | Accepted |
+| [0014](0014-invoice-amounts.md) | The bridge calculates an invoice again, and accepts a product less than a cent away | Accepted |
 
 A new record gets the next number. A decision that changes is not edited away: the old record is
 marked "Superseded by 00xx" and the new one explains why.

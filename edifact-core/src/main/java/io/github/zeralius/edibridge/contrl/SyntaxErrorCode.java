@@ -59,17 +59,38 @@ enum SyntaxErrorCode {
       // the bridge's own codes
       case "NO_TRAILER",
           "NO_LINES",
+          "MISSING_AMOUNT",
+          "MISSING_CURRENCY",
+          "MISSING_DATE",
+          "MISSING_DELIVERY_REFERENCE",
           "MISSING_DOCUMENT_NUMBER",
           "MISSING_ITEM_ID",
-          "MISSING_QUANTITY" ->
+          "MISSING_PRICE",
+          "MISSING_QUANTITY",
+          "MISSING_VAT_RATE",
+          "MISSING_VAT_TOTAL" ->
           MISSING;
       case "INVALID_GTIN",
           "INVALID_SSCC",
           "DUPLICATE_SSCC",
+          "INVALID_AMOUNT",
+          "INVALID_CURRENCY",
           "INVALID_PACKAGE_COUNT",
+          "INVALID_PRICE_BASIS",
+          "INVALID_VAT_RATE",
+          "CURRENCY_MISMATCH",
+          "INVOICE_TOTAL_MISMATCH",
+          "LINE_AMOUNT_MISMATCH",
           "LINE_COUNT_MISMATCH",
+          "LINES_TOTAL_MISMATCH",
+          "TAXABLE_AMOUNT_MISMATCH",
+          "VAT_AMOUNT_MISMATCH",
+          "VAT_TOTAL_MISMATCH",
           "UNKNOWN_PARENT_LEVEL",
-          "UNSUPPORTED_FUNCTION" ->
+          "UNSUPPORTED_ALLOWANCE",
+          "UNSUPPORTED_DOCUMENT",
+          "UNSUPPORTED_FUNCTION",
+          "UNSUPPORTED_PREPAYMENT" ->
           INVALID_VALUE;
       case "UNSUPPORTED_MESSAGE" -> NO_AGREEMENT;
       case Problem.CONTROL_REFERENCE_REUSED -> DUPLICATE_DETECTED;

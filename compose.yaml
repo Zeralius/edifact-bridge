@@ -3,7 +3,7 @@
 #   ./mvnw package -DskipTests && docker compose up -d --build
 #
 #   Bridge      http://localhost:8095/swagger-ui.html
-#   WMS stub    http://localhost:8096/api/v1/expected-deliveries and /api/v1/shipments
+#   WMS stub    http://localhost:8096/api/v1/expected-deliveries, /invoices and /shipments
 #   PostgreSQL  localhost:5434  (user edibridge; databases bridge and wms)
 #
 # Nothing here has a login yet, so every port is bound to this machine only.

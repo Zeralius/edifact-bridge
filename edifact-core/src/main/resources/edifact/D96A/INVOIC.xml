@@ -1,0 +1,752 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  UN/EDIFACT D.96A INVOIC (invoice) as a StAEDI schema.
+
+  The structure (all segment groups, their order, status and repeats) follows the D.96A directory.
+  The segments this bridge reads are defined element by element; the others are accepted with any
+  content (<any/>), so a partner may send them without the message failing. The bridge ignores them.
+
+  Written by hand from the public D.96A directory. Element numbers are the UNTDED tags.
+-->
+<schema xmlns="http://xlate.io/EDISchema/v4">
+    <transaction>
+        <sequence>
+            <segment type="BGM" minOccurs="1"/>
+            <segment type="DTM" minOccurs="1" maxOccurs="35"/>
+            <segment type="PAI"/>
+            <segment type="ALI" maxOccurs="5"/>
+            <segment type="IMD"/>
+            <segment type="FTX" maxOccurs="10"/>
+            <loop code="SG1" maxOccurs="99">
+                <sequence>
+                    <segment type="RFF" minOccurs="1"/>
+                    <segment type="DTM" maxOccurs="5"/>
+                </sequence>
+            </loop>
+            <loop code="SG2" maxOccurs="99">
+                <sequence>
+                    <segment type="NAD" minOccurs="1"/>
+                    <segment type="LOC" maxOccurs="25"/>
+                    <segment type="FII" maxOccurs="5"/>
+                    <loop code="SG3" maxOccurs="9999">
+                        <sequence>
+                            <segment type="RFF" minOccurs="1"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG4" maxOccurs="5">
+                        <sequence>
+                            <segment type="DOC" minOccurs="1"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG5" maxOccurs="5">
+                        <sequence>
+                            <segment type="CTA" minOccurs="1"/>
+                            <segment type="COM" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                </sequence>
+            </loop>
+            <loop code="SG6" maxOccurs="5">
+                <sequence>
+                    <segment type="TAX" minOccurs="1"/>
+                    <segment type="MOA"/>
+                    <segment type="LOC" maxOccurs="5"/>
+                </sequence>
+            </loop>
+            <loop code="SG7" maxOccurs="5">
+                <sequence>
+                    <segment type="CUX" minOccurs="1"/>
+                    <segment type="DTM" maxOccurs="5"/>
+                </sequence>
+            </loop>
+            <loop code="SG8" maxOccurs="10">
+                <sequence>
+                    <segment type="PAT" minOccurs="1"/>
+                    <segment type="DTM" maxOccurs="5"/>
+                    <segment type="PCD"/>
+                    <segment type="MOA"/>
+                    <segment type="PAI"/>
+                    <segment type="FII"/>
+                </sequence>
+            </loop>
+            <loop code="SG9" maxOccurs="10">
+                <sequence>
+                    <segment type="TDT" minOccurs="1"/>
+                    <loop code="SG10" maxOccurs="10">
+                        <sequence>
+                            <segment type="LOC" minOccurs="1"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG11" maxOccurs="9999">
+                        <sequence>
+                            <segment type="RFF" minOccurs="1"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                </sequence>
+            </loop>
+            <loop code="SG12" maxOccurs="5">
+                <sequence>
+                    <segment type="TOD" minOccurs="1"/>
+                    <segment type="LOC" maxOccurs="2"/>
+                </sequence>
+            </loop>
+            <loop code="SG13" maxOccurs="1000">
+                <sequence>
+                    <segment type="PAC" minOccurs="1"/>
+                    <segment type="MEA" maxOccurs="5"/>
+                    <loop code="SG14" maxOccurs="5">
+                        <sequence>
+                            <segment type="PCI" minOccurs="1"/>
+                            <segment type="RFF"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                            <segment type="GIN" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                </sequence>
+            </loop>
+            <loop code="SG15" maxOccurs="9999">
+                <sequence>
+                    <segment type="ALC" minOccurs="1"/>
+                    <segment type="ALI" maxOccurs="5"/>
+                    <loop code="SG16" maxOccurs="5">
+                        <sequence>
+                            <segment type="RFF" minOccurs="1"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG17">
+                        <sequence>
+                            <segment type="QTY" minOccurs="1"/>
+                            <segment type="RNG"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG18">
+                        <sequence>
+                            <segment type="PCD" minOccurs="1"/>
+                            <segment type="RNG"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG19" maxOccurs="2">
+                        <sequence>
+                            <segment type="MOA" minOccurs="1"/>
+                            <segment type="RNG"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG20">
+                        <sequence>
+                            <segment type="RTE" minOccurs="1"/>
+                            <segment type="RNG"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG21" maxOccurs="5">
+                        <sequence>
+                            <segment type="TAX" minOccurs="1"/>
+                            <segment type="MOA"/>
+                        </sequence>
+                    </loop>
+                </sequence>
+            </loop>
+            <loop code="SG22" maxOccurs="100">
+                <sequence>
+                    <segment type="RCS" minOccurs="1"/>
+                    <segment type="RFF" maxOccurs="5"/>
+                    <segment type="DTM" maxOccurs="5"/>
+                    <segment type="FTX" maxOccurs="5"/>
+                </sequence>
+            </loop>
+            <loop code="SG23">
+                <sequence>
+                    <segment type="AJT" minOccurs="1"/>
+                    <segment type="FTX" maxOccurs="5"/>
+                </sequence>
+            </loop>
+            <loop code="SG24">
+                <sequence>
+                    <segment type="INP" minOccurs="1"/>
+                    <segment type="FTX" maxOccurs="5"/>
+                </sequence>
+            </loop>
+            <loop code="SG25" maxOccurs="99999">
+                <sequence>
+                    <segment type="LIN" minOccurs="1"/>
+                    <segment type="PIA" maxOccurs="25"/>
+                    <segment type="IMD" maxOccurs="10"/>
+                    <segment type="MEA" maxOccurs="5"/>
+                    <segment type="QTY" maxOccurs="5"/>
+                    <segment type="PCD"/>
+                    <segment type="ALI" maxOccurs="5"/>
+                    <segment type="DTM" maxOccurs="35"/>
+                    <segment type="GIN" maxOccurs="1000"/>
+                    <segment type="GIR" maxOccurs="1000"/>
+                    <segment type="QVR"/>
+                    <segment type="EQD"/>
+                    <segment type="FTX" maxOccurs="5"/>
+                    <loop code="SG26" maxOccurs="5">
+                        <sequence>
+                            <segment type="MOA" minOccurs="1"/>
+                            <segment type="CUX"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG27" maxOccurs="10">
+                        <sequence>
+                            <segment type="PAT" minOccurs="1"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                            <segment type="PCD"/>
+                            <segment type="MOA"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG28" maxOccurs="25">
+                        <sequence>
+                            <segment type="PRI" minOccurs="1"/>
+                            <segment type="APR"/>
+                            <segment type="RNG"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG29" maxOccurs="10">
+                        <sequence>
+                            <segment type="RFF" minOccurs="1"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG30" maxOccurs="10">
+                        <sequence>
+                            <segment type="PAC" minOccurs="1"/>
+                            <segment type="MEA" maxOccurs="10"/>
+                            <loop code="SG31" maxOccurs="10">
+                                <sequence>
+                                    <segment type="PCI" minOccurs="1"/>
+                                    <segment type="RFF"/>
+                                    <segment type="DTM" maxOccurs="5"/>
+                                    <segment type="GIN" maxOccurs="10"/>
+                                </sequence>
+                            </loop>
+                        </sequence>
+                    </loop>
+                    <loop code="SG32" maxOccurs="9999">
+                        <sequence>
+                            <segment type="LOC" minOccurs="1"/>
+                            <segment type="QTY" maxOccurs="100"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG33" maxOccurs="99">
+                        <sequence>
+                            <segment type="TAX" minOccurs="1"/>
+                            <segment type="MOA"/>
+                            <segment type="LOC" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG34" maxOccurs="20">
+                        <sequence>
+                            <segment type="NAD" minOccurs="1"/>
+                            <segment type="LOC" maxOccurs="5"/>
+                            <loop code="SG35" maxOccurs="5">
+                                <sequence>
+                                    <segment type="RFF" minOccurs="1"/>
+                                    <segment type="DTM" maxOccurs="5"/>
+                                </sequence>
+                            </loop>
+                            <loop code="SG36" maxOccurs="5">
+                                <sequence>
+                                    <segment type="DOC" minOccurs="1"/>
+                                    <segment type="DTM" maxOccurs="5"/>
+                                </sequence>
+                            </loop>
+                            <loop code="SG37" maxOccurs="5">
+                                <sequence>
+                                    <segment type="CTA" minOccurs="1"/>
+                                    <segment type="COM" maxOccurs="5"/>
+                                </sequence>
+                            </loop>
+                        </sequence>
+                    </loop>
+                    <loop code="SG38" maxOccurs="15">
+                        <sequence>
+                            <segment type="ALC" minOccurs="1"/>
+                            <segment type="ALI" maxOccurs="5"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                            <loop code="SG39">
+                                <sequence>
+                                    <segment type="QTY" minOccurs="1"/>
+                                    <segment type="RNG"/>
+                                </sequence>
+                            </loop>
+                            <loop code="SG40">
+                                <sequence>
+                                    <segment type="PCD" minOccurs="1"/>
+                                    <segment type="RNG"/>
+                                </sequence>
+                            </loop>
+                            <loop code="SG41" maxOccurs="2">
+                                <sequence>
+                                    <segment type="MOA" minOccurs="1"/>
+                                    <segment type="RNG"/>
+                                </sequence>
+                            </loop>
+                            <loop code="SG42">
+                                <sequence>
+                                    <segment type="RTE" minOccurs="1"/>
+                                    <segment type="RNG"/>
+                                </sequence>
+                            </loop>
+                            <loop code="SG43" maxOccurs="5">
+                                <sequence>
+                                    <segment type="TAX" minOccurs="1"/>
+                                    <segment type="MOA"/>
+                                </sequence>
+                            </loop>
+                        </sequence>
+                    </loop>
+                    <loop code="SG44" maxOccurs="10">
+                        <sequence>
+                            <segment type="TDT" minOccurs="1"/>
+                            <loop code="SG45" maxOccurs="10">
+                                <sequence>
+                                    <segment type="LOC" minOccurs="1"/>
+                                    <segment type="DTM" maxOccurs="5"/>
+                                </sequence>
+                            </loop>
+                        </sequence>
+                    </loop>
+                    <loop code="SG46" maxOccurs="5">
+                        <sequence>
+                            <segment type="TOD" minOccurs="1"/>
+                            <segment type="LOC" maxOccurs="2"/>
+                        </sequence>
+                    </loop>
+                    <loop code="SG47" maxOccurs="100">
+                        <sequence>
+                            <segment type="RCS" minOccurs="1"/>
+                            <segment type="RFF" maxOccurs="5"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                            <segment type="FTX" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                </sequence>
+            </loop>
+            <segment type="UNS" minOccurs="1"/>
+            <segment type="CNT" maxOccurs="10"/>
+            <loop code="SG48" minOccurs="1" maxOccurs="100">
+                <sequence>
+                    <segment type="MOA" minOccurs="1"/>
+                    <loop code="SG49">
+                        <sequence>
+                            <segment type="RFF" minOccurs="1"/>
+                            <segment type="DTM" maxOccurs="5"/>
+                        </sequence>
+                    </loop>
+                </sequence>
+            </loop>
+            <loop code="SG50" maxOccurs="10">
+                <sequence>
+                    <segment type="TAX" minOccurs="1"/>
+                    <segment type="MOA" maxOccurs="2"/>
+                </sequence>
+            </loop>
+            <loop code="SG51" maxOccurs="15">
+                <sequence>
+                    <segment type="ALC" minOccurs="1"/>
+                    <segment type="ALI"/>
+                    <segment type="MOA" maxOccurs="2"/>
+                </sequence>
+            </loop>
+        </sequence>
+    </transaction>
+
+    <!-- Data elements (UNTDED). an = identifier or string, n = decimal -->
+    <elementType name="DE0081" base="identifier" maxLength="1"/>
+    <elementType name="DE1000" base="string" maxLength="35"/>
+    <elementType name="DE1001" base="identifier" maxLength="3"/>
+    <elementType name="DE1004" base="string" maxLength="35"/>
+    <elementType name="DE1082" base="decimal" maxLength="6"/>
+    <elementType name="DE1131" base="identifier" maxLength="3"/>
+    <elementType name="DE1153" base="identifier" maxLength="3"/>
+    <elementType name="DE1154" base="string" maxLength="35"/>
+    <elementType name="DE1156" base="string" maxLength="6"/>
+    <elementType name="DE1222" base="decimal" maxLength="2"/>
+    <elementType name="DE1225" base="identifier" maxLength="3"/>
+    <elementType name="DE1227" base="identifier" maxLength="3"/>
+    <elementType name="DE1229" base="identifier" maxLength="3"/>
+    <elementType name="DE1230" base="string" maxLength="35"/>
+    <elementType name="DE2005" base="identifier" maxLength="3"/>
+    <elementType name="DE2379" base="identifier" maxLength="3"/>
+    <elementType name="DE2380" base="string" maxLength="35"/>
+    <elementType name="DE3035" base="identifier" maxLength="3"/>
+    <elementType name="DE3036" base="string" maxLength="35"/>
+    <elementType name="DE3039" base="string" maxLength="35"/>
+    <elementType name="DE3042" base="string" maxLength="35"/>
+    <elementType name="DE3045" base="identifier" maxLength="3"/>
+    <elementType name="DE3055" base="identifier" maxLength="3"/>
+    <elementType name="DE3124" base="string" maxLength="35"/>
+    <elementType name="DE3164" base="string" maxLength="35"/>
+    <elementType name="DE3207" base="identifier" maxLength="3"/>
+    <elementType name="DE3229" base="string" maxLength="9"/>
+    <elementType name="DE3251" base="string" maxLength="9"/>
+    <elementType name="DE3446" base="string" maxLength="20"/>
+    <elementType name="DE3453" base="identifier" maxLength="3"/>
+    <elementType name="DE4000" base="string" maxLength="35"/>
+    <elementType name="DE4343" base="identifier" maxLength="3"/>
+    <elementType name="DE4347" base="identifier" maxLength="3"/>
+    <elementType name="DE4405" base="identifier" maxLength="3"/>
+    <elementType name="DE4471" base="identifier" maxLength="3"/>
+    <elementType name="DE5004" base="decimal" maxLength="18"/>
+    <elementType name="DE5025" base="identifier" maxLength="3"/>
+    <elementType name="DE5118" base="decimal" maxLength="15"/>
+    <elementType name="DE5125" base="identifier" maxLength="3"/>
+    <elementType name="DE5152" base="string" maxLength="35"/>
+    <elementType name="DE5153" base="identifier" maxLength="3"/>
+    <elementType name="DE5189" base="identifier" maxLength="3"/>
+    <elementType name="DE5213" base="identifier" maxLength="3"/>
+    <elementType name="DE5273" base="identifier" maxLength="12"/>
+    <elementType name="DE5278" base="string" maxLength="17"/>
+    <elementType name="DE5279" base="identifier" maxLength="7"/>
+    <elementType name="DE5283" base="identifier" maxLength="3"/>
+    <elementType name="DE5284" base="decimal" maxLength="9"/>
+    <elementType name="DE5286" base="string" maxLength="15"/>
+    <elementType name="DE5289" base="identifier" maxLength="6"/>
+    <elementType name="DE5305" base="identifier" maxLength="3"/>
+    <elementType name="DE5375" base="identifier" maxLength="3"/>
+    <elementType name="DE5387" base="identifier" maxLength="3"/>
+    <elementType name="DE5402" base="decimal" maxLength="12"/>
+    <elementType name="DE5463" base="identifier" maxLength="3"/>
+    <elementType name="DE5495" base="identifier" maxLength="3"/>
+    <elementType name="DE6060" base="decimal" maxLength="15"/>
+    <elementType name="DE6063" base="identifier" maxLength="3"/>
+    <elementType name="DE6066" base="decimal" maxLength="18"/>
+    <elementType name="DE6069" base="identifier" maxLength="3"/>
+    <elementType name="DE6341" base="identifier" maxLength="3"/>
+    <elementType name="DE6343" base="identifier" maxLength="3"/>
+    <elementType name="DE6345" base="identifier" maxLength="3"/>
+    <elementType name="DE6347" base="identifier" maxLength="3"/>
+    <elementType name="DE6348" base="decimal" maxLength="4"/>
+    <elementType name="DE6411" base="identifier" maxLength="3"/>
+    <elementType name="DE7008" base="string" maxLength="35"/>
+    <elementType name="DE7009" base="string" maxLength="17"/>
+    <elementType name="DE7077" base="identifier" maxLength="3"/>
+    <elementType name="DE7081" base="identifier" maxLength="3"/>
+    <elementType name="DE7083" base="identifier" maxLength="3"/>
+    <elementType name="DE7140" base="string" maxLength="35"/>
+    <elementType name="DE7143" base="identifier" maxLength="3"/>
+    <elementType name="DE7160" base="string" maxLength="35"/>
+    <elementType name="DE7161" base="identifier" maxLength="3"/>
+    <elementType name="DE7383" base="identifier" maxLength="3"/>
+
+    <!-- Composites -->
+    <compositeType name="C002">
+        <sequence>
+            <element type="DE1001"/>
+            <element type="DE1131"/>
+            <element type="DE3055"/>
+            <element type="DE1000"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C058">
+        <sequence>
+            <element type="DE3124" minOccurs="1"/>
+            <element type="DE3124"/>
+            <element type="DE3124"/>
+            <element type="DE3124"/>
+            <element type="DE3124"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C059">
+        <sequence>
+            <element type="DE3042" minOccurs="1"/>
+            <element type="DE3042"/>
+            <element type="DE3042"/>
+            <element type="DE3042"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C080">
+        <sequence>
+            <element type="DE3036" minOccurs="1"/>
+            <element type="DE3036"/>
+            <element type="DE3036"/>
+            <element type="DE3036"/>
+            <element type="DE3036"/>
+            <element type="DE3045"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C082">
+        <sequence>
+            <element type="DE3039" minOccurs="1"/>
+            <element type="DE1131"/>
+            <element type="DE3055"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C186">
+        <sequence>
+            <element type="DE6063" minOccurs="1"/>
+            <element type="DE6060" minOccurs="1"/>
+            <element type="DE6411"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C212">
+        <sequence>
+            <element type="DE7140"/>
+            <element type="DE7143"/>
+            <element type="DE1131"/>
+            <element type="DE3055"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C214">
+        <sequence>
+            <element type="DE7161"/>
+            <element type="DE1131"/>
+            <element type="DE3055"/>
+            <element type="DE7160"/>
+            <element type="DE7160"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C241">
+        <sequence>
+            <element type="DE5153"/>
+            <element type="DE1131"/>
+            <element type="DE3055"/>
+            <element type="DE5152"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C243">
+        <sequence>
+            <element type="DE5279"/>
+            <element type="DE1131"/>
+            <element type="DE3055"/>
+            <element type="DE5278"/>
+            <element type="DE5273"/>
+            <element type="DE1131"/>
+            <element type="DE3055"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C270">
+        <sequence>
+            <element type="DE6069" minOccurs="1"/>
+            <element type="DE6066" minOccurs="1"/>
+            <element type="DE6411"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C272">
+        <sequence>
+            <element type="DE7081" minOccurs="1"/>
+            <element type="DE1131"/>
+            <element type="DE3055"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C273">
+        <sequence>
+            <element type="DE7009"/>
+            <element type="DE1131"/>
+            <element type="DE3055"/>
+            <element type="DE7008"/>
+            <element type="DE7008"/>
+            <element type="DE3453"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C504">
+        <sequence>
+            <element type="DE6347" minOccurs="1"/>
+            <element type="DE6345"/>
+            <element type="DE6343"/>
+            <element type="DE6348"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C506">
+        <sequence>
+            <element type="DE1153" minOccurs="1"/>
+            <element type="DE1154"/>
+            <element type="DE1156"/>
+            <element type="DE4000"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C507">
+        <sequence>
+            <element type="DE2005" minOccurs="1"/>
+            <element type="DE2380"/>
+            <element type="DE2379"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C509">
+        <sequence>
+            <element type="DE5125" minOccurs="1"/>
+            <element type="DE5118"/>
+            <element type="DE5375"/>
+            <element type="DE5387"/>
+            <element type="DE5284"/>
+            <element type="DE6411"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C516">
+        <sequence>
+            <element type="DE5025" minOccurs="1"/>
+            <element type="DE5004"/>
+            <element type="DE6345"/>
+            <element type="DE6343"/>
+            <element type="DE4405"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C533">
+        <sequence>
+            <element type="DE5289" minOccurs="1"/>
+            <element type="DE1131"/>
+            <element type="DE3055"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C552">
+        <sequence>
+            <element type="DE1230"/>
+            <element type="DE5189"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="C829">
+        <sequence>
+            <element type="DE5495"/>
+            <element type="DE1082"/>
+        </sequence>
+    </compositeType>
+
+    <!-- Segments the bridge reads, element by element -->
+    <segmentType name="ALC">
+        <sequence>
+            <element type="DE5463" minOccurs="1"/>
+            <composite type="C552"/>
+            <element type="DE4471"/>
+            <element type="DE1227"/>
+            <composite type="C214"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="BGM">
+        <sequence>
+            <composite type="C002"/>
+            <element type="DE1004"/>
+            <element type="DE1225"/>
+            <element type="DE4343"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="CNT">
+        <sequence>
+            <composite type="C270" minOccurs="1"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="CUX">
+        <sequence>
+            <composite type="C504"/>
+            <composite type="C504"/>
+            <element type="DE5402"/>
+            <element type="DE6341"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="DTM">
+        <sequence>
+            <composite type="C507" minOccurs="1"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="IMD">
+        <sequence>
+            <element type="DE7077"/>
+            <composite type="C272"/>
+            <composite type="C273"/>
+            <element type="DE7383"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="LIN">
+        <sequence>
+            <element type="DE1082"/>
+            <element type="DE1229"/>
+            <composite type="C212"/>
+            <composite type="C829"/>
+            <element type="DE1222"/>
+            <element type="DE7083"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="MOA">
+        <sequence>
+            <composite type="C516" minOccurs="1"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="NAD">
+        <sequence>
+            <element type="DE3035" minOccurs="1"/>
+            <composite type="C082"/>
+            <composite type="C058"/>
+            <composite type="C080"/>
+            <composite type="C059"/>
+            <element type="DE3164"/>
+            <element type="DE3229"/>
+            <element type="DE3251"/>
+            <element type="DE3207"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="PIA">
+        <sequence>
+            <element type="DE4347" minOccurs="1"/>
+            <composite type="C212" minOccurs="1"/>
+            <composite type="C212"/>
+            <composite type="C212"/>
+            <composite type="C212"/>
+            <composite type="C212"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="PRI">
+        <sequence>
+            <composite type="C509"/>
+            <element type="DE5213"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="QTY">
+        <sequence>
+            <composite type="C186" minOccurs="1"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="RFF">
+        <sequence>
+            <composite type="C506" minOccurs="1"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="TAX">
+        <sequence>
+            <element type="DE5283" minOccurs="1"/>
+            <composite type="C241"/>
+            <composite type="C533"/>
+            <element type="DE5286"/>
+            <composite type="C243"/>
+            <element type="DE5305"/>
+            <element type="DE3446"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="UNS">
+        <sequence>
+            <element type="DE0081" minOccurs="1"/>
+        </sequence>
+    </segmentType>
+
+    <!-- Segments the bridge does not read -->
+    <segmentType name="AJT"><sequence><any maxOccurs="2"/></sequence></segmentType>
+    <segmentType name="ALI"><sequence><any maxOccurs="7"/></sequence></segmentType>
+    <segmentType name="APR"><sequence><any maxOccurs="3"/></sequence></segmentType>
+    <segmentType name="COM"><sequence><any maxOccurs="1"/></sequence></segmentType>
+    <segmentType name="CTA"><sequence><any maxOccurs="2"/></sequence></segmentType>
+    <segmentType name="DOC"><sequence><any maxOccurs="5"/></sequence></segmentType>
+    <segmentType name="EQD"><sequence><any maxOccurs="6"/></sequence></segmentType>
+    <segmentType name="FII"><sequence><any maxOccurs="4"/></sequence></segmentType>
+    <segmentType name="FTX"><sequence><any maxOccurs="5"/></sequence></segmentType>
+    <segmentType name="GIN"><sequence><any maxOccurs="6"/></sequence></segmentType>
+    <segmentType name="GIR"><sequence><any maxOccurs="6"/></sequence></segmentType>
+    <segmentType name="INP"><sequence><any maxOccurs="4"/></sequence></segmentType>
+    <segmentType name="LOC"><sequence><any maxOccurs="5"/></sequence></segmentType>
+    <segmentType name="MEA"><sequence><any maxOccurs="4"/></sequence></segmentType>
+    <segmentType name="PAC"><sequence><any maxOccurs="5"/></sequence></segmentType>
+    <segmentType name="PAI"><sequence><any maxOccurs="1"/></sequence></segmentType>
+    <segmentType name="PAT"><sequence><any maxOccurs="3"/></sequence></segmentType>
+    <segmentType name="PCD"><sequence><any maxOccurs="1"/></sequence></segmentType>
+    <segmentType name="PCI"><sequence><any maxOccurs="4"/></sequence></segmentType>
+    <segmentType name="QVR"><sequence><any maxOccurs="3"/></sequence></segmentType>
+    <segmentType name="RCS"><sequence><any maxOccurs="3"/></sequence></segmentType>
+    <segmentType name="RNG"><sequence><any maxOccurs="2"/></sequence></segmentType>
+    <segmentType name="RTE"><sequence><any maxOccurs="1"/></sequence></segmentType>
+    <segmentType name="TDT"><sequence><any maxOccurs="9"/></sequence></segmentType>
+    <segmentType name="TOD"><sequence><any maxOccurs="3"/></sequence></segmentType>
+</schema>

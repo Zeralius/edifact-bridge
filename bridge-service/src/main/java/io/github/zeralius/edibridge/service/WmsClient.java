@@ -45,10 +45,10 @@ class WmsClient {
    * @param messageId stays the same for every attempt, so the warehouse can tell that it already
    *     has the document when only its answer got lost
    */
-  Outcome deliver(UUID messageId, String json) {
+  Outcome deliver(DocumentType type, UUID messageId, String json) {
     try {
       return http.post()
-          .uri("/api/v1/expected-deliveries")
+          .uri(type.path())
           .header("Idempotency-Key", messageId.toString())
           .contentType(MediaType.APPLICATION_JSON)
           .body(json.getBytes(StandardCharsets.UTF_8))

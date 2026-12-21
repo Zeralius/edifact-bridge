@@ -18,7 +18,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>A warehouse that can't be reached gets another try after a pause that doubles up to a
  *       limit. There is no last attempt: a weekend of downtime must not lose a delivery.
  *   <li>A document the warehouse refuses is parked and logged as an error. Trying again would not
- *       help, and the documents after it must not wait for it.
+ *       help, and the documents after it must not wait for it. An invoice for a delivery the
+ *       warehouse doesn't know is such a case.
  *   <li>Several instances of the bridge can run: each locks the row it is working on.
  * </ul>
  */
@@ -55,7 +56,7 @@ class DeliveryRelay {
       return false;
     }
     Due delivery = next.get();
-    return switch (wms.deliver(delivery.messageId(), delivery.payload())) {
+    return switch (wms.deliver(delivery.documentType(), delivery.messageId(), delivery.payload())) {
       case WmsClient.Outcome.Delivered() -> {
         outbox.markDelivered(delivery);
         log.info("Delivered {} to the warehouse", delivery.documentNumber());

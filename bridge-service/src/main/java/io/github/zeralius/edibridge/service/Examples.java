@@ -29,6 +29,34 @@ final class Examples {
       UNZ+1+DSP0000900'
       """;
 
+  /** A small, valid invoice for that delivery: one line, one VAT rate. */
+  static final String INVOIC =
+      """
+      UNA:+.? '
+      UNB+UNOC:3+9520000000011:14+9520000000028:14+261216:0730+INV0000900++INVOIC'
+      UNH+1+INVOIC:D:96A:UN:EAN008'
+      BGM+380+INV-2026-0900+9'
+      DTM+137:20261216:102'
+      RFF+AAK:DES-2026-0900'
+      NAD+SU+9520000000011::9++Musterwerk Lebensmittel GmbH'
+      NAD+IV+9520000000028::9++Beispiel Logistik GmbH'
+      CUX+2:EUR:4'
+      LIN+1++9521234000105:SRV'
+      QTY+47:480:PCE'
+      MOA+203:379.2'
+      PRI+AAA:0.79'
+      TAX+7+VAT+++:::7+S'
+      UNS+S'
+      CNT+2:1'
+      MOA+79:379.2'
+      MOA+77:405.74'
+      TAX+7+VAT+++:::7+S'
+      MOA+125:379.2'
+      MOA+124:26.54'
+      UNT+20+1'
+      UNZ+1+INV0000900'
+      """;
+
   /** A small, valid shipment: one pallet for a customer without a GLN. */
   static final String SHIPMENT =
       """
