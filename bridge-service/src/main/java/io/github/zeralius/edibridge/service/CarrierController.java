@@ -5,6 +5,8 @@ import io.github.zeralius.edibridge.service.CarrierMessageStore.Waiting;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +32,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/carriers/{gln}/messages")
 class CarrierController {
+
+  private static final Logger log = LoggerFactory.getLogger(CarrierController.class);
 
   private static final String CONTENT_TYPE =
       ConversionController.APPLICATION_EDIFACT
@@ -69,8 +73,12 @@ class CarrierController {
   @PutMapping("/{reference}/confirmation")
   @Operation(summary = "Confirm that the carrier has a message; it leaves the list")
   ResponseEntity<Void> confirm(@PathVariable String gln, @PathVariable String reference) {
-    return store.confirm(gln, reference)
-        ? ResponseEntity.noContent().build()
-        : ResponseEntity.notFound().build();
+    if (!store.confirm(gln, reference)) {
+      return ResponseEntity.notFound().build();
+    }
+    try (var _ = LogContext.of(gln, reference)) {
+      log.info("Carrier {} has {}", gln, reference);
+    }
+    return ResponseEntity.noContent().build();
   }
 }
