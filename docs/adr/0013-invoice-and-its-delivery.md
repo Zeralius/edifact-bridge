@@ -23,32 +23,32 @@ Options:
 
 Option 4.
 
-- **The partner's answer covers what the bridge can know**: syntax, structure, and whether the
+- The partner's answer covers what the bridge can know: syntax, structure, and whether the
   invoice adds up ([ADR 0014](0014-invoice-amounts.md)). It doesn't say that the delivery is known.
-- **The WMS makes the check** when the invoice reaches it, in the transaction that stores it. A
+- The WMS makes the check when the invoice reaches it, in the transaction that stores it. A
   delivery that is unknown, cancelled or another supplier's means 409.
-- **WMS down:** the invoice waits in the outbox and is tried again until the WMS answers
-  ([ADR 0006](0006-outbox-to-the-wms.md)). It is neither refused nor passed on unchecked.
-- **Delivery unknown:** the invoice is parked with the WMS's reason. Someone looks at it, and
+- While the WMS is down, the invoice waits in the outbox and is tried again until the WMS answers
+  ([ADR 0006](0006-outbox-to-the-wms.md)).
+- If the delivery is unknown, the invoice is parked with the WMS's reason. Someone looks at it, and
   `POST /api/v1/interchanges/{id}/retries` sends it again once the delivery is there.
-- **An invoice waits for its despatch advices.** After an outage both are in the outbox, and an
+- An invoice waits for its despatch advices. After an outage both are in the outbox, and an
   invoice that overtakes its advice would be refused for no reason. An invoice can bill several
   deliveries, so a row now has several ordering keys, and waits for any earlier pending row that
   shares one.
 
 ## Why
 
-- Option 1 makes a WMS outage the partner's problem, which ADR 0006 was written to avoid. Refusing
-  would even be wrong: the invoice may be fine.
-- Option 2 drops the check exactly when nobody is looking.
-- Option 3 has two sources of truth, and the wrong one decides.
+- Option 1 makes a WMS outage the partner's problem, which ADR 0006 was written to avoid. It would
+  also refuse invoices that are fine.
+- Option 2 lets invoices for unknown deliveries through during every outage.
+- With option 3 the bridge would decide from its own copy, which can differ from what the WMS has.
 - Option 4 needs no new mechanism. Retries, parking and the endpoint for another try were there.
 
 ## Consequences
 
-- **A partner can get "accepted" for an invoice that the warehouse then refuses.** The CONTRL can't be
+- A partner can get "accepted" for an invoice that the warehouse then refuses. The CONTRL can't be
   taken back. The EDIFACT way to tell them later is an APERAK message, which the bridge doesn't send.
-  Until then a person has to call the supplier. That is acceptable for a few invoices a day, not for
+  Until then a person has to call the supplier. That works for a few invoices a day, but not for
   hundreds.
 - An invoice that arrives before its despatch advice was even sent is parked, although waiting a day
   would solve it. The bridge doesn't try again by itself, because it can't tell "not yet" from

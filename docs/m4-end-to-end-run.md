@@ -63,15 +63,15 @@ UCS+46'UCD+12+2:2'      UCS+48'UCD+12+2:2'      UCS+49'UCD+12+2:2'
 | Time | What happened |
 |---|---|
 | 09:02:24.8 | The WMS stub is stopped. A despatch advice and its invoice come in 20 ms apart, both "accepted". |
-| 09:02:28.0 | The despatch advice has failed once: `HttpConnectTimeoutException`. The invoice has not been tried. It waits for the despatch advice, not for the warehouse. |
+| 09:02:28.0 | The despatch advice has failed once: `HttpConnectTimeoutException`. The invoice has not been tried, because it waits for the despatch advice. |
 | | The bridge is killed (`SIGKILL`) and started again. |
 | 09:02:34.2 | The WMS stub is started. |
 | 09:02:35.8 | Attempt 2, by the new process: `ConnectException`, the stub is not up yet. Next in 4 s. |
 | 09:02:39.93 | Attempt 3: the despatch advice is delivered. |
 | 09:02:39.98 | The invoice follows, at its first attempt. The warehouse knows the delivery by now. |
 
-## What this run doesn't show
+## Not covered
 
-- The invoice in 4 was parked because nobody had announced the delivery. The supplier only got the
-  "accepted". ([ADR 0013](adr/0013-invoice-and-its-delivery.md) says why.)
-- No real supplier's invoice was read. The sample is made up, and so is its rounding.
+- Nobody tells the supplier in 4 that the warehouse refused the invoice
+  ([ADR 0013](adr/0013-invoice-and-its-delivery.md))
+- A real supplier's invoice. The sample is made up, and so is its rounding

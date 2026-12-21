@@ -13,24 +13,24 @@ one that is too loose finds nothing.
 
 ## Decision
 
-**Everything is a `BigDecimal`.** An amount has as many decimals as its currency (EUR 2, JPY 0). One
+Everything is a `BigDecimal`. An amount has as many decimals as its currency (EUR 2, JPY 0). One
 with more is refused.
 
-**Sums must be exact:**
+Sums must be exact:
 
 - The line amounts add up to their total (MOA+79).
 - For each VAT rate, the line amounts add up to the taxable amount (MOA+125).
 - The lines and the VAT per rate add up to the invoice total (MOA+77).
 
-**Products must be less than one cent away from the exact result:**
+Products must be less than one cent away from the exact result:
 
 - Quantity x net price / price basis is the line amount (MOA+203).
 - Taxable amount x rate is the VAT (MOA+124), calculated once per rate, not per line.
 
-Less than one cent is what rounding can do, in whichever direction. It isn't a tolerance that someone
-has to choose.
+Rounding moves an amount by less than one cent, in whichever direction, so nobody has to choose a
+tolerance.
 
-**What the bridge doesn't calculate, it refuses:** credit notes, replacements and cancellations,
+The bridge refuses what it doesn't calculate: credit notes, replacements and cancellations,
 allowances and charges on the whole invoice, prepaid amounts, amounts in a second currency. Ignoring
 them would give a wrong sum that looks right.
 
@@ -38,15 +38,15 @@ them would give a wrong sum that looks right.
 
 - `double` can't hold 0.10. With it, exact sums would need a tolerance to hide the error, and that
   would hide a supplier's error too.
-- Adding amounts that are already rounded leaves nothing to round, so sums have no excuse.
+- Adding amounts that are already rounded leaves nothing to round, so a sum can be exact.
 - The check multiplies both sides by the divisor (`amount x basis` against `quantity x price`), so
   there is no division, which might not end (1 / 3).
 - VAT once per rate is how the European standard for e-invoices calculates it (rule BR-CO-17).
 
 ## Consequences
 
-- **A supplier who rounds the VAT on every line and adds that up can be some cents off, and is
-  refused.** This is the rule most likely to be too strict in practice. The official check for the
+- A supplier who rounds the VAT on every line and adds that up can be some cents off, and is
+  refused. This is the rule most likely to be too strict in practice. The official check for the
   European rule allows a difference of about one whole unit. A tolerance per partner would be the way
   out.
 - One wrong line amount causes up to three problems: the line, the total and the taxable amount. The
