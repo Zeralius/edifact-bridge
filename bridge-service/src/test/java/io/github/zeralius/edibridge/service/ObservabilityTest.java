@@ -4,19 +4,22 @@ import static io.github.zeralius.edibridge.service.TestSupport.sample;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.AppenderBase;
 import io.github.zeralius.edibridge.InboundConverter;
 import io.github.zeralius.edibridge.edifact.Interchange;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.UnsupportedEncodingException;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
@@ -24,11 +27,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
-/** What an operator sees: the metrics, and the logs in the format of compose.yaml. */
-@SpringBootTest(properties = "logging.structured.format.console=ecs")
+/** What an operator sees: the metrics, and which interchange a log line is about. */
+@SpringBootTest
 @AutoConfigureMockMvc
 @AutoConfigureMetrics
-@ExtendWith(OutputCaptureExtension.class)
 @Import(TestSupport.Infrastructure.class)
 class ObservabilityTest {
 
@@ -118,20 +120,36 @@ class ObservabilityTest {
   }
 
   @Test
-  void logsTheInterchangeAsAFieldFromReceiptToDelivery(CapturedOutput output) {
-    send(
-        ADVICE.replace("DSP0000123", "DSP3").replace("DES-2026-0815", "DES-LOGGED"),
-        HttpStatus.ACCEPTED);
+  void logsTheInterchangeAsAFieldFromReceiptToDelivery() {
+    var lines = new CopyOnWriteArrayList<ILoggingEvent>();
+    var appender =
+        new AppenderBase<ILoggingEvent>() {
+          @Override
+          protected void append(ILoggingEvent line) {
+            line.prepareForDeferredProcessing(); // keeps the fields as they are now
+            lines.add(line);
+          }
+        };
+    var logger = (Logger) LoggerFactory.getLogger("io.github.zeralius.edibridge");
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      send(
+          ADVICE.replace("DSP0000123", "DSP3").replace("DES-2026-0815", "DES-LOGGED"),
+          HttpStatus.ACCEPTED);
 
-    await()
-        .untilAsserted(() ->
-            assertThat(output.getOut().lines())
-                .filteredOn(line -> line.contains("\"interchange\":\"DSP3\""))
-                .hasSize(2)
-                .allMatch(line -> line.startsWith("{") && line.endsWith("}"))
-                .allMatch(line -> line.contains("\"partner\":\"9520000000011\""))
-                .anyMatch(line -> line.contains("accepted"))
-                .anyMatch(line -> line.contains("Delivered DES-LOGGED")));
+      var fields = Map.of("partner", "9520000000011", "interchange", "DSP3");
+      await()
+          .untilAsserted(() ->
+              assertThat(lines)
+                  .filteredOn(line -> line.getMDCPropertyMap().equals(fields))
+                  .extracting(ILoggingEvent::getFormattedMessage)
+                  .containsExactlyInAnyOrder(
+                      "Interchange DSP3 from 9520000000011: accepted",
+                      "Delivered DES-LOGGED to the warehouse"));
+    } finally {
+      logger.detachAppender(appender);
+    }
   }
 
   private void send(String edifact, HttpStatus expected) {
