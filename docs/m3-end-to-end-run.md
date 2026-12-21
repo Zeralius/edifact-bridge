@@ -16,7 +16,7 @@ shipment is [`samples/wms/shipment-ready.json`](../samples/wms/shipment-ready.js
 | 8 | A DESADV from a supplier, as in milestone 2 | 202, and the pallet's label is known at the warehouse | |
 
 At the end the script sent the IFTMIN from 1 to the bridge as if a partner had. The bridge refuses it
-with `UNSUPPORTED_MESSAGE`: it writes this message, it doesn't take it.
+with `UNSUPPORTED_MESSAGE`, because it only writes this message.
 
 ## The message
 
@@ -76,11 +76,10 @@ The refused shipment didn't use up its number: the corrected one went through un
 | 09:06:47.8 | Attempt 2, by the new process: `ConnectException`, the bridge is not up yet. Next in 4 s. |
 | 09:06:51.9 | Attempt 3: reported, and the message is in the mailbox. |
 
-## What came out of it
+## Fixed because of a run
 
-A first run answered the wrong weight with "4.125E+5 kg". The bridge now writes 412500, and this run is
-the one after that fix.
+An earlier run answered the wrong weight with "4.125E+5 kg". The bridge now writes 412500.
 
-## What this run doesn't show
+## Not covered
 
 No carrier's system has read the message. The reader and the schema that check it are the bridge's own.

@@ -24,19 +24,19 @@ Option 2: a mailbox per carrier, identified by the carrier's GLN.
 | `GET /api/v1/carriers/{gln}/messages/{reference}` | One message as a file, exactly the bytes that were checked |
 | `PUT /api/v1/carriers/{gln}/messages/{reference}/confirmation` | "I have it." The message leaves the list |
 
-**Control references come from a PostgreSQL sequence** (`IFT0000001`, `IFT0000002`, ...). The
+Control references come from a PostgreSQL sequence (`IFT0000001`, `IFT0000002`, ...). The
 reference, the message and the shipment are stored in one row and one transaction.
 
 ## Why
 
-- A push needs an address, a login and retries per carrier. That is a transport protocol, only a
-  home-made one. SFTP works like a mailbox anyway: a file lies there until somebody takes it.
-- Fetching doesn't confirm. If it did, a download that breaks off would lose the message, and nobody
+- A push needs an address, a login and retries per carrier, which amounts to a home-made transport
+  protocol. SFTP works like a mailbox anyway: a file lies there until somebody takes it.
+- Fetching alone doesn't confirm a message. If it did, a download that breaks off would lose the message, and nobody
   would notice until no truck comes. With a separate step the worst case is a message fetched twice,
   and it has the same control reference both times.
-- A sequence never gives a number twice, not after a restart and not after a rollback. A counter in a
+- A sequence never gives a number twice, even after a restart or a rollback. A counter in a
   table would be free of gaps, but it makes every shipment wait for the one before it. Gaps are
-  harmless: EDIFACT wants the reference to be unique, not complete.
+  harmless, because EDIFACT only wants the reference to be unique.
 - A repeated shipment is answered from the stored row, so it can't get a second reference.
 
 ## Consequences
@@ -45,7 +45,7 @@ reference, the message and the shipment are stored in one row and one transactio
   metric for the age of the oldest waiting message belongs in milestone 5.
 - There is no login. Whoever reaches the bridge can read every carrier's messages. Compose binds the
   port to localhost, and the GLN is in the path so that a gateway can allow each carrier its own.
-- The confirmation says "received", not "accepted". A carrier's CONTRL would say more, but the bridge
+- The confirmation only says that the carrier has the message. A carrier's CONTRL would say more, but the bridge
   doesn't read CONTRL yet.
 - The sequence lives in the database. Whoever restores an old backup has to set it forward, or
   references repeat.
