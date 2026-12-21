@@ -293,6 +293,40 @@ class InterchangeApiTest {
   }
 
   @Test
+  void refusesTwoInterchangesInOneRequestAndTakesTheFirstOnItsOwn() {
+    // A real one, then a test one: before, both counted as a test and nothing was delivered
+    String test =
+        advice().replace(reference, reference + "T").replace("++DESADV'", "++DESADV++++1'");
+
+    MvcTestResult both = send(advice() + test);
+
+    assertThat(both).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+    assertThat(text(both, "$.problems[0].code")).isEqualTo("MORE_THAN_ONE_INTERCHANGE");
+    assertThat(text(both, "$.contrl"))
+        .contains("UCI+" + reference + "+9520000000011:14+9520000000028:14+4+18'")
+        .doesNotContain(reference + "T");
+    assertThat(show(both)).bodyJson().extractingPath("$.test").isEqualTo(false);
+    assertThat(show(both)).bodyJson().extractingPath("$.controlReference").isEqualTo(reference);
+    assertThat(show(both)).bodyJson().extractingPath("$.deliveries").asArray().isEmpty();
+
+    MvcTestResult first = send(advice());
+
+    assertThat(first).hasStatus(HttpStatus.ACCEPTED);
+    awaitDelivery(first, "DELIVERED");
+    assertStaysAt(1);
+  }
+
+  @Test
+  void refusesAQuantityWithAnExponentBeforeItReachesTheWarehouse() {
+    // 1E999999 would overflow the warehouse's NUMERIC and be retried for ever
+    MvcTestResult result = send(advice().replace("QTY+12:480", "QTY+12:1E999999"));
+
+    assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+    assertThat(text(result, "$.problems[0].code")).isEqualTo("INVALID_NUMBER");
+    assertThat(show(result)).bodyJson().extractingPath("$.deliveries").asArray().isEmpty();
+  }
+
+  @Test
   void checksATestInterchangeButDoesNotDeliverIt() {
     String test = advice().replace("++DESADV'", "++DESADV++++1'");
 

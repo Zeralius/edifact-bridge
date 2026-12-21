@@ -7,6 +7,7 @@ import io.github.zeralius.edibridge.desadv.DespatchAdvice.PackingLevel;
 import io.github.zeralius.edibridge.desadv.DespatchAdvice.Transport;
 import io.github.zeralius.edibridge.document.DocumentReader;
 import io.github.zeralius.edibridge.document.DocumentReader.ArticleNumbers;
+import io.github.zeralius.edibridge.edifact.EdifactNumbers;
 import io.github.zeralius.edibridge.edifact.Gs1;
 import io.github.zeralius.edibridge.edifact.Message;
 import io.github.zeralius.edibridge.edifact.Problem;
@@ -165,9 +166,13 @@ public final class DespatchAdviceMapper {
 
     private int count(Segment pac) {
       String count = pac.value(1);
+      Optional<BigDecimal> number = EdifactNumbers.parse(count);
+      if (count.isEmpty() || number.isEmpty()) {
+        return 1; // the reader reported a count that isn't a number
+      }
       try {
-        return count.isEmpty() ? 1 : new BigDecimal(count).intValueExact();
-      } catch (ArithmeticException | NumberFormatException e) {
+        return number.get().intValueExact();
+      } catch (ArithmeticException e) {
         reader.report(
             Problem.at(
                 pac,
@@ -209,13 +214,19 @@ public final class DespatchAdviceMapper {
           order.map(rff -> rff.value(1, 3)).orElse(""));
     }
 
-    /** QTY 6060. EDIFACT allows a comma as the decimal mark. */
+    /** QTY 6060. Nothing can be shipped less than nothing: a negative quantity is refused. */
     private BigDecimal quantity(Segment qty) {
-      try {
-        return new BigDecimal(qty.value(1, 2).replace(',', '.'));
-      } catch (NumberFormatException e) {
-        return BigDecimal.ZERO; // the schema already reported a non-numeric quantity
+      Optional<BigDecimal> quantity = EdifactNumbers.parse(qty.value(1, 2));
+      if (quantity.isPresent() && quantity.get().signum() < 0) {
+        reader.report(
+            Problem.at(
+                qty,
+                1,
+                2,
+                "INVALID_QUANTITY",
+                "A quantity can't be negative: %s".formatted(quantity.get().toPlainString())));
       }
+      return quantity.orElse(BigDecimal.ZERO); // the reader reported anything that isn't a number
     }
 
     private void checkHierarchy(List<PackingLevel> levels) {

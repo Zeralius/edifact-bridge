@@ -13,6 +13,9 @@ import io.github.zeralius.edibridge.document.Party;
 import io.github.zeralius.edibridge.edifact.Problem;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class DespatchAdviceMapperTest {
 
@@ -179,6 +182,42 @@ class DespatchAdviceMapperTest {
             .replace("QTY+12:480:PCE'", "QTY+12:12,5:KGM'");
 
     assertThat(valid(sample, true).lines().getFirst().quantity()).isEqualByComparingTo("12.5");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"1E9", "1E999999", "48E1", "4800E-1"})
+  @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+  void refusesAQuantityWithAnExponent(String quantity) {
+    String sample =
+        Samples.read("desadv/two-pallets.edi")
+            .replace("QTY+12:480:PCE'", "QTY+12:" + quantity + ":PCE'");
+
+    assertThat(converter.convert(sample).problems())
+        .extracting(Problem::code)
+        .containsExactly("INVALID_NUMBER");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"-480", "-0.5"})
+  void refusesANegativeQuantity(String quantity) {
+    String sample =
+        Samples.read("desadv/two-pallets.edi")
+            .replace("QTY+12:480:PCE'", "QTY+12:" + quantity + ":PCE'");
+
+    assertThat(converter.convert(sample).problems())
+        .extracting(Problem::code)
+        .containsExactly("INVALID_QUANTITY");
+  }
+
+  @Test
+  @Timeout(value = 10, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+  void refusesAPackageCountWithAnExponent() {
+    String sample =
+        Samples.read("desadv/two-pallets.edi").replace("PAC+2++201'", "PAC+2E999999++201'");
+
+    assertThat(converter.convert(sample).problems())
+        .extracting(Problem::code)
+        .contains("INVALID_NUMBER");
   }
 
   private DespatchAdvice valid(String sampleName) {

@@ -5,10 +5,54 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.zeralius.edibridge.Samples;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class EdifactReaderTest {
 
   private final EdifactReader reader = new EdifactReader(new MessageSchemas());
+
+  private static final String ADVICE = Samples.read("desadv/two-pallets.edi");
+
+  @Test
+  void refusesTwoInterchangesInOneInput() {
+    String second = ADVICE.replace("DSP0000123", "DSP0000124").replace("DES-2026-0815", "DES-2");
+
+    ReadResult result = reader.read(ADVICE + second);
+
+    assertThat(result.problems())
+        .extracting(Problem::code)
+        .containsExactly("MORE_THAN_ONE_INTERCHANGE");
+    assertThat(result.problems().getFirst().detail()).contains("DSP0000123", "DSP0000124");
+    Interchange interchange = result.interchange().orElseThrow();
+    assertThat(interchange.controlReference()).isEqualTo("DSP0000123"); // the first one
+  }
+
+  @Test
+  void doesNotLetASecondTestInterchangeMakeTheFirstOneATest() {
+    String test = ADVICE.replace("DSP0000123", "DSP0000124").replace("++DESADV'", "++DESADV++++1'");
+
+    ReadResult result = reader.read(ADVICE + test);
+
+    assertThat(result.interchange().orElseThrow().test()).isFalse();
+    assertThat(result.problems()).extracting(Problem::code).contains("MORE_THAN_ONE_INTERCHANGE");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"1E9", "1E-9", "48E1"})
+  void reportsANumberWithAnExponent(String quantity) {
+    ReadResult result =
+        reader.read(ADVICE.replace("QTY+12:480:PCE'", "QTY+12:" + quantity + ":PCE'"));
+
+    assertThat(result.problems())
+        .singleElement()
+        .satisfies(problem -> {
+          assertThat(problem.code()).isEqualTo("INVALID_NUMBER");
+          assertThat(problem.segmentTag()).isEqualTo("QTY");
+          assertThat(problem.elementPosition()).isEqualTo(1);
+          assertThat(problem.componentPosition()).isEqualTo(2);
+        });
+  }
 
   @Test
   void readsTheEnvelope() {
