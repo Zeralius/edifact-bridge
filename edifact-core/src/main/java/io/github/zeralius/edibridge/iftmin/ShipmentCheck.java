@@ -172,8 +172,15 @@ public final class ShipmentCheck {
           "INVALID_WEIGHT",
           field,
           "%s kg is not a possible weight: more than 0, at most %s, to the gram"
-              .formatted(kg, MAX_PALLET_KG));
+              .formatted(readable(kg), MAX_PALLET_KG));
     }
+  }
+
+  /**
+   * 412500, not 4.125E+5. But 1E+400000000 stays as it is: written out it would fill the memory.
+   */
+  private static String readable(BigDecimal number) {
+    return Math.abs(number.scale()) <= 20 ? number.toPlainString() : number.toString();
   }
 
   private void gln(String field, String gln) {

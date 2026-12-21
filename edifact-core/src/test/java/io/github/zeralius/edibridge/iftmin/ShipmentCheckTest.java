@@ -94,6 +94,17 @@ class ShipmentCheckTest {
         .isEqualTo(wrong ? List.of("DELIVERY_BEFORE_PICKUP") : List.of());
   }
 
+  @Test
+  void writesAWeightTheWayItWasMeant() {
+    var grams = new Pallet(OATS.sscc(), "201", new BigDecimal("412500"), 40, "Haferflocken");
+
+    assertThat(ShipmentCheck.check(Shipments.of(grams)))
+        .singleElement()
+        .extracting(ShipmentProblem::detail)
+        .asString()
+        .startsWith("412500 kg is not a possible weight");
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"0", "-1", "3000.001", "0.0001", "1E+400000000", "1E-400000000"})
   void refusesImpossibleWeights(String kg) {
