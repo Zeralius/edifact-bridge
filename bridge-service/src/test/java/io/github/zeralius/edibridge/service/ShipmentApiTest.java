@@ -146,6 +146,15 @@ class ShipmentApiTest {
   }
 
   @Test
+  void refusesANumberTheDatabaseCouldNotEvenLookUp() {
+    MvcTestResult result = report(shipment().replace(number, "SHP\\u0000"));
+
+    // PostgreSQL has no NUL in text. A 500 would make the warehouse try for ever
+    assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+    assertThat(text(result, "$.problems[0].code")).isEqualTo("UNSUPPORTED_CHARACTER");
+  }
+
+  @Test
   void refusesWhatIsNotJson() {
     assertThat(report("{ \"number\": ")).hasStatus(HttpStatus.BAD_REQUEST);
   }

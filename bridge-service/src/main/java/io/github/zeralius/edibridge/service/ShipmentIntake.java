@@ -55,6 +55,9 @@ class ShipmentIntake {
 
   Receipt receive(Shipment shipment) {
     List<ShipmentProblem> problems = ShipmentCheck.check(shipment);
+    if (problems.stream().anyMatch(problem -> problem.field().equals("number"))) {
+      return new Receipt.Refused(problems); // no message can exist under a number like this
+    }
     return transaction.execute(status -> receive(shipment, problems));
   }
 
