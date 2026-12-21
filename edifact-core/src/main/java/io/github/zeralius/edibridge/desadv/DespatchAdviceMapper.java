@@ -4,14 +4,13 @@ import io.github.zeralius.edibridge.desadv.DespatchAdvice.Line;
 import io.github.zeralius.edibridge.desadv.DespatchAdvice.MessageFunction;
 import io.github.zeralius.edibridge.desadv.DespatchAdvice.Packaging;
 import io.github.zeralius.edibridge.desadv.DespatchAdvice.PackingLevel;
-import io.github.zeralius.edibridge.desadv.DespatchAdvice.Party;
 import io.github.zeralius.edibridge.desadv.DespatchAdvice.Transport;
-import io.github.zeralius.edibridge.edifact.EdifactDates;
+import io.github.zeralius.edibridge.document.DocumentReader;
+import io.github.zeralius.edibridge.document.DocumentReader.ArticleNumbers;
 import io.github.zeralius.edibridge.edifact.Gs1;
 import io.github.zeralius.edibridge.edifact.Message;
 import io.github.zeralius.edibridge.edifact.Problem;
 import io.github.zeralius.edibridge.edifact.Segment;
-import io.github.zeralius.edibridge.edifact.SegmentContainer;
 import io.github.zeralius.edibridge.edifact.SegmentGroup;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -58,23 +57,18 @@ public final class DespatchAdviceMapper {
   private static final class Run {
 
     private final Message message;
-    private final List<Problem> problems = new ArrayList<>();
+    private final DocumentReader reader;
 
     Run(Message message) {
       this.message = message;
+      this.reader = new DocumentReader(message);
     }
 
     Mapped map() {
-      Segment bgm = message.segment("BGM").orElseThrow(); // the schema makes BGM mandatory
-      if (!(message.children().getFirst() instanceof Segment first && first.tag().equals("BGM"))) {
-        // StAEDI 1.28 accepts segments before the first mandatory one, so check it here
-        problems.add(
-            Problem.at(
-                bgm, "SEGMENT_NOT_IN_PROPER_SEQUENCE", "BGM must be the first segment after UNH"));
-      }
+      Segment bgm = reader.header();
       String number = bgm.value(2);
       if (number.isBlank()) {
-        problems.add(
+        reader.report(
             Problem.at(bgm, "MISSING_DOCUMENT_NUMBER", "The despatch advice has no number"));
       }
       List<PackingLevel> levels = message.groups("SG10").stream().map(this::packingLevel).toList();
@@ -83,15 +77,17 @@ public final class DespatchAdviceMapper {
               message.reference(),
               number,
               function(bgm),
-              date(message, "137"),
-              date(message, "11"),
-              date(message, "17").isEmpty() ? date(message, "132") : date(message, "17"),
+              reader.date(message, "137"),
+              reader.date(message, "11"),
+              reader.date(message, "17").isEmpty()
+                  ? reader.date(message, "132")
+                  : reader.date(message, "17"),
               message.groups("SG1").stream()
                   .map(SegmentGroup::trigger)
                   .filter(rff -> rff.has(1, 1, "ON"))
                   .map(rff -> rff.value(1, 2))
                   .toList(),
-              message.groups("SG2").stream().map(group -> party(group.trigger())).toList(),
+              message.groups("SG2").stream().map(group -> reader.party(group.trigger())).toList(),
               message.groups("SG6").stream()
                   .findFirst()
                   .map(group -> transport(group.trigger()))
@@ -100,9 +96,7 @@ public final class DespatchAdviceMapper {
       checkHierarchy(levels);
       checkLines(advice);
       checkSsccs(advice);
-      return new Mapped(
-          advice,
-          problems.stream().map(problem -> problem.inMessage(message.reference())).toList());
+      return new Mapped(advice, reader.problems());
     }
 
     private MessageFunction function(Segment bgm) {
@@ -111,7 +105,7 @@ public final class DespatchAdviceMapper {
         case "5" -> MessageFunction.REPLACE;
         case "1" -> MessageFunction.CANCEL;
         default -> {
-          problems.add(
+          reader.report(
               Problem.at(
                   bgm,
                   3,
@@ -123,55 +117,6 @@ public final class DespatchAdviceMapper {
           yield MessageFunction.ORIGINAL;
         }
       };
-    }
-
-    /** The date in the container's DTM with this qualifier, as ISO-8601, or "" if not sent. */
-    private String date(SegmentContainer container, String qualifier) {
-      return container
-          .segment("DTM", dtm -> dtm.has(1, 1, qualifier))
-          .map(dtm -> iso(dtm))
-          .orElse("");
-    }
-
-    private String iso(Segment dtm) {
-      Optional<String> iso = EdifactDates.toIso(dtm.value(1, 2), dtm.value(1, 3));
-      if (iso.isEmpty()) {
-        problems.add(
-            Problem.at(
-                dtm,
-                1,
-                2,
-                "INVALID_DATE",
-                "'%s' is not a valid date in format %s"
-                    .formatted(
-                        dtm.value(1, 2), dtm.value(1, 3).isEmpty() ? "102" : dtm.value(1, 3))));
-      }
-      return iso.orElse("");
-    }
-
-    private Party party(Segment nad) {
-      return new Party(
-          Party.Role.of(nad.value(1)),
-          nad.value(1),
-          nad.value(2, 1),
-          nad.value(2, 3),
-          joined(nad, 4, 5),
-          joined(nad, 5, 4),
-          nad.value(8),
-          nad.value(6),
-          nad.value(9));
-    }
-
-    /** The non-empty components of one element, joined with spaces (name and street lines). */
-    private static String joined(Segment segment, int element, int components) {
-      List<String> parts = new ArrayList<>();
-      for (int component = 1; component <= components; component++) {
-        String part = segment.value(element, component);
-        if (!part.isBlank()) {
-          parts.add(part.strip());
-        }
-      }
-      return String.join(" ", parts);
     }
 
     private static Transport transport(Segment tdt) {
@@ -201,7 +146,7 @@ public final class DespatchAdviceMapper {
                 continue;
               }
               if (!Gs1.isSscc(sscc)) {
-                problems.add(
+                reader.report(
                     Problem.at(
                         gin,
                         element,
@@ -223,7 +168,7 @@ public final class DespatchAdviceMapper {
       try {
         return count.isEmpty() ? 1 : new BigDecimal(count).intValueExact();
       } catch (ArithmeticException | NumberFormatException e) {
-        problems.add(
+        reader.report(
             Problem.at(
                 pac,
                 1,
@@ -236,23 +181,10 @@ public final class DespatchAdviceMapper {
 
     private Line line(SegmentGroup sg15) {
       Segment lin = sg15.trigger();
-      String gtin = "";
-      if (lin.has(3, 2, "SRV") || lin.has(3, 2, "EN")) {
-        gtin = lin.value(3, 1);
-        if (!Gs1.isGtin(gtin)) {
-          problems.add(
-              Problem.at(
-                  lin,
-                  3,
-                  1,
-                  "INVALID_GTIN",
-                  "'%s' is not a valid GTIN (8, 12, 13 or 14 digits with a GS1 check digit)"
-                      .formatted(gtin)));
-        }
-      }
+      ArticleNumbers article = reader.articleNumbers(sg15);
       Optional<Segment> quantity = sg15.segment("QTY", qty -> qty.has(1, 1, "12"));
       if (quantity.isEmpty()) {
-        problems.add(
+        reader.report(
             Problem.at(
                 lin,
                 "MISSING_QUANTITY",
@@ -263,32 +195,18 @@ public final class DespatchAdviceMapper {
               .map(SegmentGroup::trigger)
               .filter(rff -> rff.has(1, 1, "ON"))
               .findFirst();
-      var line =
-          new Line(
-              lineNumber(lin),
-              gtin,
-              articleNumber(sg15, "SA"),
-              articleNumber(sg15, "IN").isEmpty()
-                  ? articleNumber(sg15, "BP")
-                  : articleNumber(sg15, "IN"),
-              articleNumber(sg15, "NB"),
-              sg15.segment("IMD").map(imd -> imd.value(3, 4)).orElse(""),
-              quantity.map(this::quantity).orElse(BigDecimal.ZERO),
-              quantity.map(qty -> qty.value(1, 3)).orElse(""),
-              date(sg15, "361"),
-              order.map(rff -> rff.value(1, 2)).orElse(""),
-              order.map(rff -> rff.value(1, 3)).orElse(""));
-      if (line.gtin().isEmpty()
-          && line.supplierArticleNumber().isEmpty()
-          && line.buyerArticleNumber().isEmpty()) {
-        problems.add(
-            Problem.at(
-                lin,
-                "MISSING_ITEM_ID",
-                "Line %s doesn't say which article it is (no GTIN, no article number)"
-                    .formatted(lin.value(1))));
-      }
-      return line;
+      return new Line(
+          reader.lineNumber(lin),
+          article.gtin(),
+          article.supplier(),
+          article.buyer(),
+          DocumentReader.additionalNumber(sg15, "NB"),
+          sg15.segment("IMD").map(imd -> imd.value(3, 4)).orElse(""),
+          quantity.map(this::quantity).orElse(BigDecimal.ZERO),
+          quantity.map(qty -> qty.value(1, 3)).orElse(""),
+          reader.date(sg15, "361"),
+          order.map(rff -> rff.value(1, 2)).orElse(""),
+          order.map(rff -> rff.value(1, 3)).orElse(""));
     }
 
     /** QTY 6060. EDIFACT allows a comma as the decimal mark. */
@@ -300,31 +218,11 @@ public final class DespatchAdviceMapper {
       }
     }
 
-    private int lineNumber(Segment lin) {
-      try {
-        return new BigDecimal(lin.value(1)).intValueExact();
-      } catch (ArithmeticException | NumberFormatException e) {
-        return 0; // the schema already reported a missing or non-numeric line number
-      }
-    }
-
-    /** An article number from the line's PIA segments, by its type (7143), or "". */
-    private static String articleNumber(SegmentGroup sg15, String type) {
-      for (Segment pia : sg15.segments("PIA")) {
-        for (int element = 2; element <= 6; element++) {
-          if (pia.has(element, 2, type)) {
-            return pia.value(element, 1);
-          }
-        }
-      }
-      return "";
-    }
-
     private void checkHierarchy(List<PackingLevel> levels) {
       Set<String> ids = levels.stream().map(PackingLevel::id).collect(Collectors.toSet());
       for (PackingLevel level : levels) {
         if (!level.parentId().isEmpty() && !ids.contains(level.parentId())) {
-          problems.add(
+          reader.report(
               Problem.general(
                   "UNKNOWN_PARENT_LEVEL",
                   "Packing level %s names parent %s, which is not in the message"
@@ -336,20 +234,9 @@ public final class DespatchAdviceMapper {
     private void checkLines(DespatchAdvice advice) {
       int lines = advice.lines().size();
       if (lines == 0) {
-        problems.add(Problem.general("NO_LINES", "The despatch advice has no lines (LIN)"));
+        reader.report(Problem.general("NO_LINES", "The despatch advice has no lines (LIN)"));
       }
-      message
-          .segment("CNT", cnt -> cnt.has(1, 1, "2"))
-          .ifPresent(cnt -> {
-            String declared = cnt.value(1, 2);
-            if (!declared.equals(String.valueOf(lines))) {
-              problems.add(
-                  Problem.at(
-                      cnt,
-                      "LINE_COUNT_MISMATCH",
-                      "CNT says %s lines, the message has %d".formatted(declared, lines)));
-            }
-          });
+      reader.checkLineCount(lines);
     }
 
     private void checkSsccs(DespatchAdvice advice) {
@@ -360,7 +247,7 @@ public final class DespatchAdviceMapper {
           .filter(sscc -> !seen.add(sscc))
           .distinct()
           .forEach(sscc ->
-              problems.add(
+              reader.report(
                   Problem.general(
                       "DUPLICATE_SSCC",
                       "SSCC %s is on more than one package; labels must be unique"
