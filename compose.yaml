@@ -34,11 +34,12 @@ services:
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/wms
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      BRIDGE_URL: http://bridge:8095
     depends_on:
       postgres:
         condition: service_healthy
 
-  # Doesn't wait for the WMS stub: the bridge takes interchanges whether the warehouse is up or not
+  # The bridge and the WMS stub don't wait for each other: either one works while the other is down
   bridge:
     build: ./bridge-service
     ports:

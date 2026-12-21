@@ -12,7 +12,7 @@
 
     <artifactId>wms-stub</artifactId>
     <name>EDIFACT Bridge: WMS stub</name>
-    <description>Stands in for a warehouse system: takes expected deliveries over REST and shows them per pallet label (SSCC).</description>
+    <description>Stands in for a warehouse system: takes expected deliveries over REST, shows them per pallet label (SSCC), and reports shipments that are ready.</description>
 
     <!-- No dependency on the bridge's modules: a real warehouse system would not share classes either -->
     <dependencies>
@@ -27,6 +27,10 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-restclient</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
