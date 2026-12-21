@@ -42,7 +42,8 @@ class DeliveryStore {
     switch (advice.function()) {
       case ORIGINAL -> {
         if (!insert(supplier, advice)) {
-          throw new DeliveryConflictException(
+          throw new ConflictException(
+              "Delivery notice refused",
               "Delivery %s from supplier %s is already known; a change must be sent as a replacement"
                   .formatted(advice.number(), supplier.id()));
         }
@@ -57,7 +58,8 @@ class DeliveryStore {
       }
       case CANCEL -> {
         if (!cancel(supplier, advice)) {
-          throw new DeliveryConflictException(
+          throw new ConflictException(
+              "Delivery notice refused",
               "Delivery %s from supplier %s can't be cancelled: it is not known"
                   .formatted(advice.number(), supplier.id()));
         }
