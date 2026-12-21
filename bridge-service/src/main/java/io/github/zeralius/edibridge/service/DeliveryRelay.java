@@ -56,6 +56,12 @@ class DeliveryRelay {
       return false;
     }
     Due delivery = next.get();
+    try (var _ = LogContext.of(delivery.partner(), delivery.controlReference())) {
+      return deliver(delivery);
+    }
+  }
+
+  private boolean deliver(Due delivery) {
     return switch (wms.deliver(delivery.documentType(), delivery.messageId(), delivery.payload())) {
       case WmsClient.Outcome.Delivered() -> {
         outbox.markDelivered(delivery);

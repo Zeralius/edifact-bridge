@@ -78,11 +78,11 @@ class InterchangeController {
     InterchangeTooLargeException.check(edifact, properties.maxInterchangeSize());
     Receipt receipt = intake.receive(edifact);
     Optional<StoredInterchange> stored = receipt.interchange();
-    log.info(
-        "Interchange {} from {}: {}",
-        stored.map(StoredInterchange::controlReference).orElse("(unreadable)"),
-        stored.map(interchange -> interchange.sender().id()).orElse("(unknown)"),
-        describe(receipt));
+    String reference = stored.map(StoredInterchange::controlReference).orElse("(unreadable)");
+    String partner = stored.map(interchange -> interchange.sender().id()).orElse("(unknown)");
+    try (var _ = LogContext.of(partner, reference)) {
+      log.info("Interchange {} from {}: {}", reference, partner, describe(receipt));
+    }
     return receipt.problems().isEmpty()
         ? accepted(stored.orElseThrow(), receipt.resend())
         : refused(stored, receipt.problems());

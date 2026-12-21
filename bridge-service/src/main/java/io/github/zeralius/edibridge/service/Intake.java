@@ -7,6 +7,7 @@ import io.github.zeralius.edibridge.desadv.DespatchAdvice;
 import io.github.zeralius.edibridge.edifact.Interchange;
 import io.github.zeralius.edibridge.edifact.Problem;
 import io.github.zeralius.edibridge.invoic.Invoice;
+import io.github.zeralius.edibridge.service.BridgeMetrics.Outcome;
 import io.github.zeralius.edibridge.service.StoredInterchange.Status;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -47,18 +48,21 @@ class Intake {
   private final InterchangeStore store;
   private final Outbox outbox;
   private final TransactionTemplate transaction;
+  private final BridgeMetrics metrics;
 
   Intake(
       InboundConverter converter,
       ContrlWriter contrlWriter,
       InterchangeStore store,
       Outbox outbox,
-      TransactionTemplate transaction) {
+      TransactionTemplate transaction,
+      BridgeMetrics metrics) {
     this.converter = converter;
     this.contrlWriter = contrlWriter;
     this.store = store;
     this.outbox = outbox;
     this.transaction = transaction;
+    this.metrics = metrics;
   }
 
   /**
@@ -74,15 +78,25 @@ class Intake {
     private static Receipt of(StoredInterchange interchange, boolean resend) {
       return new Receipt(Optional.of(interchange), interchange.problems(), resend);
     }
+
+    private Outcome outcome() {
+      if (resend) {
+        return Outcome.REPEATED;
+      }
+      return problems.isEmpty() ? Outcome.ACCEPTED : Outcome.REFUSED;
+    }
   }
 
   Receipt receive(String edifact) {
     Conversion conversion = converter.convert(edifact);
     if (conversion.interchange().isEmpty()) {
+      metrics.countUnreadable();
       return new Receipt(Optional.empty(), conversion.problems(), false);
     }
     Interchange interchange = conversion.interchange().get();
-    return transaction.execute(status -> receive(edifact, interchange, conversion));
+    Receipt receipt = transaction.execute(status -> receive(edifact, interchange, conversion));
+    metrics.count(interchange, receipt.outcome());
+    return receipt;
   }
 
   private Receipt receive(String edifact, Interchange interchange, Conversion conversion) {

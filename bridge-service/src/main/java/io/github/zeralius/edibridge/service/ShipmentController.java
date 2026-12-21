@@ -70,12 +70,14 @@ class ShipmentController {
   private static ResponseEntity<?> accepted(CarrierMessage message, boolean repeated) {
     Shipment shipment = message.shipment();
     String carrier = shipment.carrier().gln();
-    log.info(
-        "Shipment {}: {} for carrier {}{}",
-        shipment.number(),
-        message.controlReference(),
-        carrier,
-        repeated ? ", written before, same answer again" : "");
+    try (var _ = LogContext.of(carrier, message.controlReference())) {
+      log.info(
+          "Shipment {}: {} for carrier {}{}",
+          shipment.number(),
+          message.controlReference(),
+          carrier,
+          repeated ? ", written before, same answer again" : "");
+    }
     var response =
         ResponseEntity.created(
             URI.create("/api/v1/carriers/" + carrier + "/messages/" + message.controlReference()));

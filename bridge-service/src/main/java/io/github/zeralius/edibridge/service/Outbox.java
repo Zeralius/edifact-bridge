@@ -29,9 +29,11 @@ class Outbox {
     this.json = json;
   }
 
-  /** A delivery that is due. */
+  /** A delivery that is due, and the interchange it came in (its sender and reference). */
   record Due(
       long id,
+      String partner,
+      String controlReference,
       UUID messageId,
       DocumentType documentType,
       String documentNumber,
@@ -99,16 +101,17 @@ class Outbox {
   public Optional<Due> lockNext() {
     return jdbc.sql(
             """
-            SELECT id, message_id, document_type, document_number, payload, attempts
-            FROM outbox_deliveries o
-            WHERE status = 'PENDING' AND next_attempt_at <= now()
+            SELECT o.id, i.sender_id AS partner, i.control_reference, o.message_id,
+                   o.document_type, o.document_number, o.payload, o.attempts
+            FROM outbox_deliveries o JOIN interchanges i ON i.id = o.interchange_id
+            WHERE o.status = 'PENDING' AND o.next_attempt_at <= now()
               AND NOT EXISTS (
                 SELECT 1 FROM outbox_deliveries earlier
                 WHERE earlier.status = 'PENDING' AND earlier.ordering_keys && o.ordering_keys
                   AND earlier.id < o.id)
-            ORDER BY id
+            ORDER BY o.id
             LIMIT 1
-            FOR UPDATE SKIP LOCKED
+            FOR UPDATE OF o SKIP LOCKED
             """)
         .query(Due.class)
         .optional();

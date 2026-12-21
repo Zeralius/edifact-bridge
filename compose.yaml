@@ -4,6 +4,7 @@
 #
 #   Bridge      http://localhost:8095/swagger-ui.html
 #   WMS stub    http://localhost:8096/api/v1/expected-deliveries, /invoices and /shipments
+#   Metrics     http://localhost:8095/actuator/prometheus
 #   PostgreSQL  localhost:5434  (user edibridge; databases bridge and wms)
 #
 # Nothing here has a login yet, so every port is bound to this machine only.
@@ -35,6 +36,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/wms
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       BRIDGE_URL: http://bridge:8095
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
     depends_on:
       postgres:
         condition: service_healthy
@@ -48,6 +50,7 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/bridge
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       WMS_URL: http://wms-stub:8096
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs # one JSON object per line
     depends_on:
       postgres:
         condition: service_healthy

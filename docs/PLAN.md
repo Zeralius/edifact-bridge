@@ -80,13 +80,18 @@ Out:
 - Only invoices from suppliers, without credit notes and without allowances on the whole invoice. One
   run with everything is written down in [`m4-end-to-end-run.md`](m4-end-to-end-run.md).
 
-### M5: ready to show
+### M5: ready to show (done, except for the images)
 
-- Docker images on GHCR, metrics (interchanges accepted and refused per partner and message type),
-  the age of the oldest message a carrier has not fetched, structured logs with the interchange
-  reference.
-- A demo script that sends the samples and shows the WMS state.
-- An optional public demo on a small server, the same way as OrderFlow.
+- Metrics: interchanges per partner, message type and outcome; what waits for the warehouse and the
+  carriers, and for how long; what was parked. JSON logs with the interchange as a field
+  ([ADR 0015](adr/0015-metrics-and-logs.md)).
+- A [demo](../demo/Demo.java) that sends the samples and shows what arrives. CI runs it against the
+  real images, with an outage in the middle. A run is written down in
+  [`m5-end-to-end-run.md`](m5-end-to-end-run.md).
+- A short README, and a [walkthrough](walkthrough.md) with every step.
+- A workflow that publishes both images on GHCR. It only runs by hand, and has not run yet.
+
+Left out: a public demo on a small server, the way OrderFlow has planned it.
 
 ## Message samples
 

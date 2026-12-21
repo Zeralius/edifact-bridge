@@ -18,11 +18,16 @@ spring:
     problemdetails:
       enabled: true
 
+logging:
+  pattern:
+    # The interchange a line is about (LogContext). compose.yaml switches to JSON, where it is a field
+    correlation: "[%-14X{interchange:-}] "
+
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
 
 edibridge:
   max-interchange-size: ${MAX_INTERCHANGE_SIZE:2MB}
