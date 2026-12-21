@@ -19,6 +19,11 @@ public final class Gs1 {
         && hasValidCheckDigit(value);
   }
 
+  /** A 13-digit GLN with a correct check digit. */
+  public static boolean isGln(String value) {
+    return value != null && value.length() == 13 && hasValidCheckDigit(value);
+  }
+
   /** An 18-digit SSCC with a correct check digit. */
   public static boolean isSscc(String value) {
     return value != null && value.length() == 18 && hasValidCheckDigit(value);
