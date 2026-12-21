@@ -11,4 +11,11 @@ Their check digits are correct, except where a sample is broken on purpose.
 | `desadv/broken-content.edi` | Valid EDIFACT, wrong content: no advice number, an impossible date, an SSCC with a wrong check digit and a duplicate one, an unknown parent packing level, a GTIN typo, a line without an article, a line without a quantity, and a line count that doesn't match |
 | `desadv/broken-structure.edi` | Broken EDIFACT: DTM before BGM, a party (NAD) inside the packing section, a quantity that isn't a number, and a UNT segment count that is wrong |
 | `orders-not-supported.edi` | A valid ORDERS message, which the bridge doesn't support (yet): the envelope is checked, the message is reported as unsupported |
+| `iftmin/two-pallets.edi` | The D.96A IFTMIN the bridge has to write for `wms/shipment-ready.json`: two pallets for a carrier, with weights, SSCCs and umlauts |
+| `iftmin/delimiters.edi` | The same kind of message with `+`, `:`, `'` and `?` in the shipment number, names and addresses, all of them released |
+| `iftmin/long-texts.edi` | A long name, street and goods description, broken into the lines that the elements allow |
 | `wms/delivery-notice.json` | What the WMS gets for `desadv/two-pallets.edi`: the contract between the bridge and the WMS stub, checked by the tests of both |
+| `wms/shipment-ready.json` | What the WMS stub reports when a shipment is ready: the contract in the other direction, also checked by the tests of both |
+
+The IFTMIN files are written by hand, and the tests compare the bridge's output with them. They have
+line breaks and are in UTF-8, so that they can be read here. The bridge writes one line in ISO 8859-1.

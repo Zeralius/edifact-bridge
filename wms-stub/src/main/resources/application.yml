@@ -8,6 +8,16 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5434/wms}
     username: ${DB_USER:edibridge}
     password: ${DB_PASSWORD:}
+  http:
+    clients:
+      # A report holds a database transaction open while it waits for the bridge
+      connect-timeout: 3s
+      read-timeout: 10s
+      redirects: dont-follow
   mvc:
     problemdetails:
       enabled: true
+
+wms:
+  bridge:
+    url: ${BRIDGE_URL:http://localhost:8095}

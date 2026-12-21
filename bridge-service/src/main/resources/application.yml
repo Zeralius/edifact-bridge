@@ -26,6 +26,8 @@ management:
 
 edibridge:
   max-interchange-size: ${MAX_INTERCHANGE_SIZE:2MB}
+  # The warehouse in the samples. GS1 keeps the prefix 952 for examples.
+  sender-gln: ${SENDER_GLN:9520000000028}
   wms:
     url: ${WMS_URL:http://localhost:8096}
 

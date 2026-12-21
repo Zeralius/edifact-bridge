@@ -3,11 +3,17 @@
 A small service that sits between a warehouse system and its trading partners. Partners send
 EDIFACT; the warehouse wants JSON. This bridge reads the EDIFACT, checks it properly, answers the
 partner with a CONTRL message and delivers clean JSON to the warehouse, even if the warehouse is down
-at that moment.
+at that moment. In the other direction it takes JSON from the warehouse and writes EDIFACT for the
+carrier.
 
-It handles the **despatch advice (DESADV, D.96A)** so far: a supplier announces a delivery of pallets
-with SSCC labels, articles (GTIN), quantities, batches and best-before dates. Shipping instructions
-(IFTMIN) and invoices (INVOIC) follow. See the [plan](docs/PLAN.md).
+It handles two messages so far:
+
+- **Despatch advice (DESADV, D.96A), inbound:** a supplier announces a delivery of pallets with SSCC
+  labels, articles (GTIN), quantities, batches and best-before dates.
+- **Instruction for transport (IFTMIN, D.96A), outbound:** the warehouse tells a carrier which pallets
+  to pick up, what they weigh and where they go.
+
+Invoices (INVOIC) follow. See the [plan](docs/PLAN.md).
 
 [![CI](https://github.com/Zeralius/edifact-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Zeralius/edifact-bridge/actions/workflows/ci.yml)
 
@@ -15,11 +21,11 @@ with SSCC labels, articles (GTIN), quantities, batches and best-before dates. Sh
 
 | | |
 |---|---|
-| **What it shows** | Parsing a real B2B format with a proper library, validation that collects every problem with its exact position, transactional outbox with retries, idempotency on both sides, EDIFACT acknowledgements (CONTRL), integration tests against a real PostgreSQL |
+| **What it shows** | Reading and writing a real B2B format with a proper library, validation that collects every problem with its exact position, transactional outbox with retries, idempotency on both sides, EDIFACT acknowledgements (CONTRL), output that is checked before it leaves (IFTMIN, golden files), integration tests against a real PostgreSQL |
 | **Stack** | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28 for EDIFACT, PostgreSQL 18 with Flyway and `JdbcClient`, Testcontainers, springdoc for the API docs |
-| **Tests** | 84: 48 in `edifact-core` (reader, GS1 check digits, DESADV mapping and checks, CONTRL), 25 in `bridge-service` and 11 in `wms-stub` (API and database, with Testcontainers) |
-| **Decisions** | Nine [ADRs](docs/adr/README.md) |
-| **Start reading** | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java) and [`DespatchAdviceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/desadv/DespatchAdviceMapper.java) |
+| **Tests** | 148: 95 in `edifact-core` (reader, GS1 check digits, DESADV mapping and checks, CONTRL, IFTMIN), 36 in `bridge-service` and 17 in `wms-stub` (API and database, with Testcontainers) |
+| **Decisions** | Twelve [ADRs](docs/adr/README.md) |
+| **Start reading** | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java) [`DespatchAdviceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/desadv/DespatchAdviceMapper.java) and [`TransportInstructionWriter`](edifact-core/src/main/java/io/github/zeralius/edibridge/iftmin/TransportInstructionWriter.java) |
 
 ## How it works
 
@@ -34,6 +40,20 @@ flowchart LR
     relay -- "JSON, same key on every attempt" --> wms[wms-stub]
     wms --> wmsdb[(expected deliveries)]
     scanner[Goods receipt] -- scans an SSCC --> wms
+```
+
+And the way out, for a shipment to a customer:
+
+```mermaid
+flowchart LR
+    dock[Goods issue] -- shipment is ready --> wms[wms-stub]
+    wms -- "JSON, until the bridge has answered" --> check
+    subgraph bridge[bridge-service]
+        check[check, recognise repeats] --> write[write IFTMIN, read it back]
+        write -- one transaction --> box[(mailbox per carrier)]
+    end
+    box -- "EDIFACT (IFTMIN)" --> carrier[Carrier]
+    carrier -- confirms --> box
 ```
 
 ## Run it
@@ -100,6 +120,54 @@ curl -s localhost:8096/api/v1/handling-units/395200000000000012
 
 [`docs/m2-end-to-end-run.md`](docs/m2-end-to-end-run.md) shows all of this with its results.
 
+### A shipment to a carrier
+
+Tell the warehouse that a shipment is ready:
+
+```bash
+curl -s -X POST localhost:8096/api/v1/shipments \
+  -H 'Content-Type: application/json' \
+  --data-binary @samples/wms/shipment-ready.json
+```
+
+It answers `202` and reports the shipment to the bridge. The carrier looks into its mailbox:
+
+```bash
+curl -s localhost:8095/api/v1/carriers/9520000000042/messages
+```
+
+```json
+[ { "controlReference": "IFT0000001", "shipmentNumber": "SHP-2026-0042",
+    "createdAt": "2026-12-21T14:30:12.481516Z" } ]
+```
+
+It fetches the message, and confirms it once it has it:
+
+```bash
+curl -s localhost:8095/api/v1/carriers/9520000000042/messages/IFT0000001 | iconv -f latin1
+curl -s -X PUT localhost:8095/api/v1/carriers/9520000000042/messages/IFT0000001/confirmation
+```
+
+The message, here with line breaks and shortened (the
+[whole one](samples/iftmin/two-pallets.edi)):
+
+```
+UNA:+.? '
+UNB+UNOC:3+9520000000028:14+9520000000042:14+261221:1430+IFT0000001++IFTMIN'
+UNH+1+IFTMIN:D:96A:UN'
+BGM+610+SHP-2026-0042+9'
+DTM+200:202612220800:203'                                      pick-up
+CNT+7:798.5:KGM'                                               total weight
+NAD+CN+9520000000035::9++Demo Handel AG, Filiale Süd+...       where it goes
+GID+1+1:201::9+40:CT'                                          one pallet, 40 cartons
+MEA+AAE+G+KGM:412.5'
+GIN+BJ+395200000000000043'                                     its SSCC
+```
+
+`GET localhost:8096/api/v1/shipments` shows what the bridge said to each shipment. Stop the bridge
+and report another one, and it waits there. [`docs/m3-end-to-end-run.md`](docs/m3-end-to-end-run.md)
+has a run with a broken shipment, a repeated one, and a bridge that is down.
+
 ### A broken file
 
 ```bash
@@ -157,6 +225,10 @@ Three layers, and all three report into one list:
    dates, quantities on every line, an article ID on every line, packing levels that point to a
    parent that exists, SSCCs that are unique, and the CNT line count.
 
+A shipment from the warehouse gets a check of its own (`ShipmentCheck`): complete addresses, GS1 check
+digits, possible weights and counts, and text that fits into the message and its character set. The
+IFTMIN made of it then goes through layers 1 and 2, like a message from a partner.
+
 The samples show each kind: [`samples/`](samples/README.md). All of them are made up. Every GS1
 number uses the prefix 952, which GS1 reserves for examples, so none can belong to a real company.
 
@@ -187,15 +259,22 @@ The longer reasoning is in the [ADRs](docs/adr/README.md). In short:
   stricter than the standard. ([ADR 0008](docs/adr/0008-contrl.md))
 - **The WMS stub shares no code with the bridge.** A JSON file is the contract, and the tests of both
   sides check it. ([ADR 0009](docs/adr/0009-wms-stub-and-its-contract.md))
+- **One shipment, one message.** The shipment number is the key. A shipment that is reported twice gets
+  the message from the first time. ([ADR 0010](docs/adr/0010-shipments-from-the-warehouse.md))
+- **The bridge reads its own output before anyone else does.** A message that fails is never stored. A
+  character that ISO 8859-1 doesn't have is refused, not replaced.
+  ([ADR 0011](docs/adr/0011-iftmin-output.md))
+- **Carriers fetch and confirm.** Only the confirmation takes a message off the list, so a broken
+  download loses nothing. ([ADR 0012](docs/adr/0012-carriers-fetch-their-messages.md))
 
 ## Project layout
 
 ```
-edifact-core/     plain Java library: reader, model, DESADV mapping and checks, CONTRL (no Spring)
-bridge-service/   the bridge: REST API, interchange store, outbox and relay
+edifact-core/     plain Java library: reader, writer, DESADV, IFTMIN, CONTRL (no Spring)
+bridge-service/   the bridge: REST API, interchange store, outbox and relay, carrier mailboxes
 wms-stub/         a stand-in for the warehouse system, with its own database
 samples/          made-up EDIFACT files used by tests, docs and curl examples
-docs/             plan, ADRs, and a written-down end-to-end run
+docs/             plan, ADRs, and written-down end-to-end runs
 ```
 
 The core has no Spring in it on purpose. It can be used in a batch job, a Kafka consumer or a CLI
@@ -215,7 +294,7 @@ Coverage reports land in `*/target/site/jacoco/index.html`.
 
 ## Known limits
 
-- Only DESADV D.96A so far. Other messages are read and their envelope is checked, then reported as
+- Inbound only DESADV D.96A so far. Other messages are read and their envelope is checked, then reported as
   `UNSUPPORTED_MESSAGE`.
 - The size limit (2 MB by default, `edibridge.max-interchange-size`) is checked after the body is read.
   A reverse proxy in front should cap the request size too.
@@ -225,7 +304,10 @@ Coverage reports land in `*/target/site/jacoco/index.html`.
   Put a gateway with a login in front before anyone else can reach it.
 - The CONTRL is in the answer to the request. Sending it to the partner over AS2 or SFTP is left to
   the gateway in front, like all transport.
-- Interchanges and delivered documents are never deleted.
+- A shipment can't be changed or cancelled once the bridge has taken it.
+- The IFTMIN has no place for dangerous goods, temperatures, contacts or terms of payment, and no
+  character outside ISO 8859-1. No carrier's system has read one yet.
+- Interchanges, delivered documents and messages to carriers are never deleted.
 - A delivery the warehouse refuses shows up in the log and in the API. Nothing alerts anyone yet;
   metrics come with milestone 5.
 

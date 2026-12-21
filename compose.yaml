@@ -3,7 +3,7 @@
 #   ./mvnw package -DskipTests && docker compose up -d --build
 #
 #   Bridge      http://localhost:8095/swagger-ui.html
-#   WMS stub    http://localhost:8096/api/v1/expected-deliveries
+#   WMS stub    http://localhost:8096/api/v1/expected-deliveries and /api/v1/shipments
 #   PostgreSQL  localhost:5434  (user edibridge; databases bridge and wms)
 #
 # Nothing here has a login yet, so every port is bound to this machine only.
@@ -34,11 +34,12 @@ services:
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/wms
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      BRIDGE_URL: http://bridge:8095
     depends_on:
       postgres:
         condition: service_healthy
 
-  # Doesn't wait for the WMS stub: the bridge takes interchanges whether the warehouse is up or not
+  # The bridge and the WMS stub don't wait for each other: either one works while the other is down
   bridge:
     build: ./bridge-service
     ports:

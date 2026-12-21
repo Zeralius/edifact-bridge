@@ -17,6 +17,9 @@ The format is a light version of
 | [0007](0007-duplicate-interchanges.md) | A resend gets the same answer; a reused control reference is refused | Accepted |
 | [0008](0008-contrl.md) | CONTRL answers every interchange, content errors included | Accepted |
 | [0009](0009-wms-stub-and-its-contract.md) | The WMS stub is its own service; a JSON file is the contract | Accepted |
+| [0010](0010-shipments-from-the-warehouse.md) | The warehouse reports shipments itself, and the shipment number is the key | Accepted |
+| [0011](0011-iftmin-output.md) | The bridge checks its own IFTMIN like a partner's, and refuses what it can't write | Accepted |
+| [0012](0012-carriers-fetch-their-messages.md) | Carriers fetch their messages over HTTP and confirm them | Accepted |
 
 A new record gets the next number. A decision that changes is not edited away: the old record is
 marked "Superseded by 00xx" and the new one explains why.

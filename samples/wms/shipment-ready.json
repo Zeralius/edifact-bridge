@@ -1,0 +1,41 @@
+{
+  "number": "SHP-2026-0042",
+  "pickupDate": "2026-12-22T08:00",
+  "deliveryDate": "2026-12-23",
+  "carrier": {
+    "gln": "9520000000042",
+    "name": "Spedition Probe KG"
+  },
+  "pickup": {
+    "gln": "9520000000028",
+    "name": "Beispiel Logistik GmbH",
+    "street": "Lagerweg 5",
+    "postcode": "67890",
+    "city": "Probedorf",
+    "country": "DE"
+  },
+  "delivery": {
+    "gln": "9520000000035",
+    "name": "Demo Handel AG, Filiale Süd",
+    "street": "Königstraße 12-14",
+    "postcode": "54321",
+    "city": "Beispielhausen",
+    "country": "DE"
+  },
+  "pallets": [
+    {
+      "sscc": "395200000000000043",
+      "packageType": "201",
+      "grossWeightKg": 412.5,
+      "cartons": 40,
+      "goods": "Haferflocken 500 g"
+    },
+    {
+      "sscc": "395200000000000050",
+      "packageType": "201",
+      "grossWeightKg": 386,
+      "cartons": null,
+      "goods": "Sonnenblumenöl 1 l"
+    }
+  ]
+}

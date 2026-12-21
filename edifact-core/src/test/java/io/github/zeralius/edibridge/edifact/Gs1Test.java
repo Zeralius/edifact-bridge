@@ -29,8 +29,16 @@ class Gs1Test {
   }
 
   @Test
+  void checksGlns() {
+    assertThat(Gs1.isGln("9520000000028")).isTrue();
+    assertThat(Gs1.isGln("9520000000029")).isFalse(); // wrong check digit
+    assertThat(Gs1.isGln("95212340")).isFalse(); // a GTIN-8 is not a GLN
+  }
+
+  @Test
   void refusesNull() {
     assertThat(Gs1.isGtin(null)).isFalse();
     assertThat(Gs1.isSscc(null)).isFalse();
+    assertThat(Gs1.isGln(null)).isFalse();
   }
 }
