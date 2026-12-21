@@ -6,14 +6,16 @@ partner with a CONTRL message and delivers clean JSON to the warehouse, even if 
 at that moment. In the other direction it takes JSON from the warehouse and writes EDIFACT for the
 carrier.
 
-It handles two messages so far:
+It handles three messages:
 
 - **Despatch advice (DESADV, D.96A), inbound:** a supplier announces a delivery of pallets with SSCC
   labels, articles (GTIN), quantities, batches and best-before dates.
 - **Instruction for transport (IFTMIN, D.96A), outbound:** the warehouse tells a carrier which pallets
   to pick up, what they weigh and where they go.
+- **Invoice (INVOIC, D.96A), inbound:** the supplier bills a delivery. The bridge calculates the
+  invoice again, and the warehouse takes it only for a delivery it knows.
 
-Invoices (INVOIC) follow. See the [plan](docs/PLAN.md).
+What comes next is in the [plan](docs/PLAN.md).
 
 [![CI](https://github.com/Zeralius/edifact-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/Zeralius/edifact-bridge/actions/workflows/ci.yml)
 
@@ -21,24 +23,24 @@ Invoices (INVOIC) follow. See the [plan](docs/PLAN.md).
 
 | | |
 |---|---|
-| **What it shows** | Reading and writing a real B2B format with a proper library, validation that collects every problem with its exact position, transactional outbox with retries, idempotency on both sides, EDIFACT acknowledgements (CONTRL), output that is checked before it leaves (IFTMIN, golden files), integration tests against a real PostgreSQL |
+| **What it shows** | Reading and writing a real B2B format with a proper library, validation that collects every problem with its exact position, transactional outbox with retries, idempotency on both sides, EDIFACT acknowledgements (CONTRL), output that is checked before it leaves (IFTMIN, golden files), exact money arithmetic (INVOIC), integration tests against a real PostgreSQL |
 | **Stack** | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28 for EDIFACT, PostgreSQL 18 with Flyway and `JdbcClient`, Testcontainers, springdoc for the API docs |
-| **Tests** | 147: 94 in `edifact-core` (reader, GS1 check digits, DESADV mapping and checks, CONTRL, IFTMIN), 36 in `bridge-service` and 17 in `wms-stub` (API and database, with Testcontainers) |
-| **Decisions** | Twelve [ADRs](docs/adr/README.md) |
-| **Start reading** | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java) [`DespatchAdviceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/desadv/DespatchAdviceMapper.java) and [`TransportInstructionWriter`](edifact-core/src/main/java/io/github/zeralius/edibridge/iftmin/TransportInstructionWriter.java) |
+| **Tests** | 198: 132 in `edifact-core` (reader, GS1 check digits, DESADV and INVOIC mapping and checks, CONTRL, IFTMIN), 41 in `bridge-service` and 25 in `wms-stub` (API and database, with Testcontainers) |
+| **Decisions** | Fourteen [ADRs](docs/adr/README.md) |
+| **Start reading** | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java), [`InvoiceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/invoic/InvoiceMapper.java) and [`TransportInstructionWriter`](edifact-core/src/main/java/io/github/zeralius/edibridge/iftmin/TransportInstructionWriter.java) |
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    partner[Trading partner] -- "EDIFACT (DESADV)" --> intake
+    partner[Trading partner] -- "EDIFACT (DESADV, INVOIC)" --> intake
     intake -- "CONTRL: accepted or refused" --> partner
     subgraph bridge[bridge-service]
         intake[check, recognise resends] -- one transaction --> db[(interchanges + outbox)]
         db --> relay[relay: retries, keeps the order]
     end
     relay -- "JSON, same key on every attempt" --> wms[wms-stub]
-    wms --> wmsdb[(expected deliveries)]
+    wms --> wmsdb[(expected deliveries, invoices)]
     scanner[Goods receipt] -- scans an SSCC --> wms
 ```
 
@@ -119,6 +121,29 @@ curl -s localhost:8096/api/v1/handling-units/395200000000000012
 - **Send a broken file**, see below.
 
 [`docs/m2-end-to-end-run.md`](docs/m2-end-to-end-run.md) shows all of this with its results.
+
+### An invoice for that delivery
+
+```bash
+curl -s -X POST localhost:8095/api/v1/interchanges \
+  -H 'Content-Type: application/EDIFACT' \
+  --data-binary @samples/invoic/two-rates.edi
+curl -s localhost:8096/api/v1/invoices
+```
+
+```json
+[ { "number": "INV-2026-0456", "supplierId": "9520000000011", "invoiceDate": "2026-12-16",
+    "dueDate": "2027-01-15", "currency": "EUR", "total": 1694.72,
+    "deliveryNumbers": ["DES-2026-0815"] } ]
+```
+
+Send it to a warehouse that doesn't know the delivery (an empty database), and the warehouse refuses
+it: the interchange shows it as `PARKED`, with the reason. Announce the delivery, then
+`POST /api/v1/interchanges/{id}/retries`, and it goes through.
+
+With [`samples/invoic/broken-amounts.edi`](samples/invoic/broken-amounts.edi) the bridge refuses the
+invoice itself: "Line 1: 480 x 7.9 per 10 comes to 379.20, but the message says 397.20", and eight
+more. [`docs/m4-end-to-end-run.md`](docs/m4-end-to-end-run.md) has the whole run.
 
 ### A shipment to a carrier
 
@@ -219,11 +244,12 @@ Three layers, and all three report into one list:
 
 1. **EDIFACT syntax and envelope** (StAEDI): delimiters, UNB/UNZ and UNH/UNT control references and
    counts, characters allowed by the syntax level.
-2. **The message structure** (StAEDI with the [D.96A DESADV schema](edifact-core/src/main/resources/edifact/D96A/DESADV.xml)):
+2. **The message structure** (StAEDI with a [schema per message](edifact-core/src/main/resources/edifact/D96A)):
    segment order and segment groups, mandatory segments and elements, lengths, numeric fields.
-3. **Business content** (`DespatchAdviceMapper`): GS1 check digits on GTINs and SSCCs, real calendar
-   dates, quantities on every line, an article ID on every line, packing levels that point to a
-   parent that exists, SSCCs that are unique, and the CNT line count.
+3. **Business content** (`DespatchAdviceMapper`, `InvoiceMapper`): GS1 check digits, real calendar
+   dates, a quantity and an article ID on every line, the CNT line count. In a despatch advice also
+   packing levels that point to a parent that exists, and SSCCs that are unique. In an invoice, that
+   the line amounts, the VAT per rate and the totals are what they should be, to the cent.
 
 A shipment from the warehouse gets a check of its own (`ShipmentCheck`): complete addresses, GS1 check
 digits, possible weights and counts, and text that fits into the message and its character set. The
@@ -266,11 +292,16 @@ The longer reasoning is in the [ADRs](docs/adr/README.md). In short:
   ([ADR 0011](docs/adr/0011-iftmin-output.md))
 - **Carriers fetch and confirm.** Only the confirmation takes a message off the list, so a broken
   download loses nothing. ([ADR 0012](docs/adr/0012-carriers-fetch-their-messages.md))
+- **An invoice waits for the warehouse.** Only the warehouse knows its deliveries. If it is down, the
+  invoice waits. If it doesn't know the delivery, the invoice is parked for a person.
+  ([ADR 0013](docs/adr/0013-invoice-and-its-delivery.md))
+- **Sums exact, products within a cent.** Rounding can move a product by less than a cent and a sum not
+  at all. ([ADR 0014](docs/adr/0014-invoice-amounts.md))
 
 ## Project layout
 
 ```
-edifact-core/     plain Java library: reader, writer, DESADV, IFTMIN, CONTRL (no Spring)
+edifact-core/     plain Java library: reader, writer, DESADV, INVOIC, IFTMIN, CONTRL (no Spring)
 bridge-service/   the bridge: REST API, interchange store, outbox and relay, carrier mailboxes
 wms-stub/         a stand-in for the warehouse system, with its own database
 samples/          made-up EDIFACT files used by tests, docs and curl examples
@@ -294,7 +325,7 @@ Coverage reports land in `*/target/site/jacoco/index.html`.
 
 ## Known limits
 
-- Inbound only DESADV D.96A so far. Other messages are read and their envelope is checked, then reported as
+- Inbound only DESADV and INVOIC, both D.96A. Other messages are read and their envelope is checked, then reported as
   `UNSUPPORTED_MESSAGE`.
 - The size limit (2 MB by default, `edibridge.max-interchange-size`) is checked after the body is read.
   A reverse proxy in front should cap the request size too.
@@ -304,11 +335,14 @@ Coverage reports land in `*/target/site/jacoco/index.html`.
   Put a gateway with a login in front before anyone else can reach it.
 - The CONTRL is in the answer to the request. Sending it to the partner over AS2 or SFTP is left to
   the gateway in front, like all transport.
+- No credit notes, no allowances or charges on a whole invoice, no prepaid amounts, no invoices from
+  carriers. All of them are refused, not ignored.
+- A partner whose invoice the warehouse refuses hears nothing from the bridge. There is no APERAK.
 - A shipment can't be changed or cancelled once the bridge has taken it.
 - The IFTMIN has no place for dangerous goods, temperatures, contacts or terms of payment, and no
   character outside ISO 8859-1. No carrier's system has read one yet.
 - Interchanges, delivered documents and messages to carriers are never deleted.
-- A delivery the warehouse refuses shows up in the log and in the API. Nothing alerts anyone yet;
+- A delivery or invoice the warehouse refuses shows up in the log and in the API. Nothing alerts anyone yet;
   metrics come with milestone 5.
 
 ## How this was built

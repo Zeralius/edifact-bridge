@@ -54,6 +54,33 @@ class ContrlWriterTest {
   }
 
   @Test
+  void namesEveryWrongAmountInAnInvoice() {
+    assertThat(acknowledge(Samples.read("invoic/broken-amounts.edi")))
+        .containsExactly(
+            "UNB+UNOC:3+9520000000028:14+9520000000011:14+261215:1830+CTL0000001",
+            "UNH+1+CONTRL:D:3:UN",
+            "UCI+INV0000457+9520000000011:14+9520000000028:14+4",
+            "UCM+1+INVOIC:D:96A:UN:EAN008+4",
+            "UCS+16", // MOA: line amount
+            "UCD+12+2:2",
+            "UCS+28+13", // LIN without a quantity
+            "UCS+35+13", // LIN without a delivery
+            "UCS+43+12", // CNT: wrong line count
+            "UCS+44", // MOA: total of the lines
+            "UCD+12+2:2",
+            "UCS+45", // MOA: total of the VAT
+            "UCD+12+2:2",
+            "UCS+46", // MOA: invoice total
+            "UCD+12+2:2",
+            "UCS+48", // MOA: taxable amount at 7 %
+            "UCD+12+2:2",
+            "UCS+49", // MOA: VAT at 7 %
+            "UCD+12+2:2",
+            "UNT+19+1",
+            "UNZ+1+CTL0000001");
+  }
+
+  @Test
   void namesEveryWrongPlaceInTheStructure() {
     assertThat(acknowledge(Samples.read("desadv/broken-structure.edi")))
         .contains(
