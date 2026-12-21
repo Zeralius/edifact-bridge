@@ -1,13 +1,16 @@
 package io.github.zeralius.edibridge.service;
 
 import io.github.zeralius.edibridge.InboundConverter;
+import io.github.zeralius.edibridge.contrl.ContrlWriter;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.context.annotation.Bean;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
 @ConfigurationPropertiesScan
+@EnableScheduling
 public class BridgeServiceApplication {
 
   public static void main(String[] args) {
@@ -18,5 +21,10 @@ public class BridgeServiceApplication {
   @Bean
   InboundConverter inboundConverter() {
     return new InboundConverter();
+  }
+
+  @Bean
+  ContrlWriter contrlWriter() {
+    return new ContrlWriter();
   }
 }

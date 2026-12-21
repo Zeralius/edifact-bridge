@@ -43,17 +43,20 @@ Out:
   unsupported message.
 - CI on GitHub Actions.
 
-### M2: delivery to the WMS stub
+### M2: delivery to the WMS stub (done)
 
 - `wms-stub`: a Spring Boot service with PostgreSQL. It stores expected deliveries (from DESADV) and
   shows them per SSCC, the way goods receipt would scan them.
-- The bridge stores each accepted interchange and delivers its documents to the stub with a
-  transactional outbox, so a WMS that is down does not lose a delivery.
+- `POST /api/v1/interchanges`: the bridge stores each interchange with its answer and delivers the
+  documents of accepted ones to the stub with a transactional outbox, so a WMS that is down does not
+  lose a delivery ([ADR 0006](adr/0006-outbox-to-the-wms.md)).
 - Duplicates: an interchange is identified by sender and control reference. A partner who sends the
-  same file twice gets the same answer, and the WMS sees it once.
-- CONTRL: the bridge creates an acknowledgement for each interchange (accepted, or refused with
-  the errors in EDIFACT terms).
-- Integration tests with Testcontainers (PostgreSQL), Docker Compose to run everything.
+  same file twice gets the same answer, and the WMS sees it once. Other content under a used reference
+  is refused ([ADR 0007](adr/0007-duplicate-interchanges.md)).
+- CONTRL: the bridge creates an acknowledgement for each interchange: accepted, or refused with the
+  errors in EDIFACT terms ([ADR 0008](adr/0008-contrl.md)).
+- Integration tests with Testcontainers (PostgreSQL), Docker Compose to run everything. One run with
+  valid, broken and duplicate files is written down in [`m2-end-to-end-run.md`](m2-end-to-end-run.md).
 
 ### M3: IFTMIN outbound
 

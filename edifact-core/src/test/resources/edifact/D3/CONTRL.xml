@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  CONTRL, version D release 3 (the one for EDIFACT syntax version 3), as a StAEDI schema. Only the
+  tests use it, to check the bridge's own output. It is not in src/main on purpose: the bridge
+  would then accept CONTRL messages sent to it, and it has nothing to do with them yet.
+  The segment group for functional groups (SG3, UCF) is left out; the bridge never writes it.
+-->
+<schema xmlns="http://xlate.io/EDISchema/v4">
+    <transaction>
+        <sequence>
+            <segment type="UCI" minOccurs="1"/>
+            <loop code="SG1" maxOccurs="999999">
+                <sequence>
+                    <segment type="UCM" minOccurs="1"/>
+                    <loop code="SG2" maxOccurs="999">
+                        <sequence>
+                            <segment type="UCS" minOccurs="1"/>
+                            <segment type="UCD" maxOccurs="99"/>
+                        </sequence>
+                    </loop>
+                </sequence>
+            </loop>
+        </sequence>
+    </transaction>
+
+    <elementType name="DE0004" base="string" maxLength="35"/>
+    <elementType name="DE0007" base="string" maxLength="4"/>
+    <elementType name="DE0008" base="string" maxLength="14"/>
+    <elementType name="DE0013" base="identifier" minLength="3" maxLength="3">
+        <enumeration>
+            <value>UNB</value>
+            <value>UNH</value>
+            <value>UNT</value>
+            <value>UNZ</value>
+        </enumeration>
+    </elementType>
+    <elementType name="DE0020" base="string" maxLength="14"/>
+    <elementType name="DE0051" base="string" maxLength="2"/>
+    <elementType name="DE0052" base="string" maxLength="3"/>
+    <elementType name="DE0054" base="string" maxLength="3"/>
+    <elementType name="DE0057" base="string" maxLength="6"/>
+    <elementType name="DE0062" base="string" maxLength="14"/>
+    <elementType name="DE0065" base="string" maxLength="6"/>
+    <elementType name="DE0083" base="identifier">
+        <enumeration>
+            <value>4</value>
+            <value>7</value>
+        </enumeration>
+    </elementType>
+    <elementType name="DE0085" base="string" maxLength="3"/>
+    <elementType name="DE0096" base="numeric" maxLength="6"/>
+    <elementType name="DE0098" base="numeric" maxLength="3"/>
+    <elementType name="DE0104" base="numeric" maxLength="3"/>
+
+    <compositeType name="S002">
+        <sequence>
+            <element type="DE0004" minOccurs="1"/>
+            <element type="DE0007"/>
+            <element type="DE0008"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="S009">
+        <sequence>
+            <element type="DE0065" minOccurs="1"/>
+            <element type="DE0052" minOccurs="1"/>
+            <element type="DE0054" minOccurs="1"/>
+            <element type="DE0051" minOccurs="1"/>
+            <element type="DE0057"/>
+        </sequence>
+    </compositeType>
+    <compositeType name="S011">
+        <sequence>
+            <element type="DE0098" minOccurs="1"/>
+            <element type="DE0104"/>
+        </sequence>
+    </compositeType>
+
+    <segmentType name="UCI">
+        <sequence>
+            <element type="DE0020" minOccurs="1"/>
+            <composite type="S002" minOccurs="1"/>
+            <composite type="S002" minOccurs="1"/>
+            <element type="DE0083" minOccurs="1"/>
+            <element type="DE0085"/>
+            <element type="DE0013"/>
+            <composite type="S011"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="UCM">
+        <sequence>
+            <element type="DE0062" minOccurs="1"/>
+            <composite type="S009" minOccurs="1"/>
+            <element type="DE0083" minOccurs="1"/>
+            <element type="DE0085"/>
+            <element type="DE0013"/>
+            <composite type="S011"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="UCS">
+        <sequence>
+            <element type="DE0096" minOccurs="1"/>
+            <element type="DE0085"/>
+        </sequence>
+    </segmentType>
+    <segmentType name="UCD">
+        <sequence>
+            <element type="DE0085" minOccurs="1"/>
+            <composite type="S011" minOccurs="1"/>
+        </sequence>
+    </segmentType>
+</schema>
