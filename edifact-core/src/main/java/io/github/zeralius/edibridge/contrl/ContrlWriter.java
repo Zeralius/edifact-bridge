@@ -1,16 +1,12 @@
 package io.github.zeralius.edibridge.contrl;
 
+import static io.github.zeralius.edibridge.edifact.EdifactWriter.part;
+
+import io.github.zeralius.edibridge.edifact.EdifactWriter;
+import io.github.zeralius.edibridge.edifact.EdifactWriter.Part;
 import io.github.zeralius.edibridge.edifact.Interchange;
 import io.github.zeralius.edibridge.edifact.Message;
 import io.github.zeralius.edibridge.edifact.Problem;
-import io.xlate.edi.schema.EDISchemaException;
-import io.xlate.edi.schema.Schema;
-import io.xlate.edi.schema.SchemaFactory;
-import io.xlate.edi.stream.EDIOutputFactory;
-import io.xlate.edi.stream.EDIStreamException;
-import io.xlate.edi.stream.EDIStreamWriter;
-import java.io.ByteArrayOutputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -51,21 +47,10 @@ public class ContrlWriter {
   private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyMMdd");
   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HHmm");
 
-  private final EDIOutputFactory factory;
-  private final Schema envelope;
-
-  public ContrlWriter() {
-    factory = EDIOutputFactory.newFactory();
-    factory.setProperty(EDIOutputFactory.TRUNCATE_EMPTY_ELEMENTS, true);
-    // CONTRL repeats the partner's own references, and those may be what was wrong with the
-    // interchange (too long, an unknown qualifier). That must not stop the answer.
-    factory.setErrorReporter((error, writer, location, data, typeReference) -> {});
-    try {
-      envelope = SchemaFactory.newFactory().getControlSchema("EDIFACT", new String[] {"UNOC", "3"});
-    } catch (EDISchemaException e) {
-      throw new IllegalStateException("StAEDI has no envelope schema for UNOC:3", e);
-    }
-  }
+  // CONTRL repeats the partner's own references, and those may be what was wrong with the
+  // interchange (too long, an unknown qualifier). That must not stop the answer, so nothing checks
+  // what this writes. The tests do.
+  private final EdifactWriter writer = new EdifactWriter(false);
 
   /**
    * Acknowledges an interchange.
@@ -109,7 +94,7 @@ public class ContrlWriter {
             received.test() ? "1" : ""));
     interchange.addAll(body);
     interchange.add(part("UNZ", "1", controlReference));
-    return Optional.of(serialize(interchange));
+    return Optional.of(writer.write(interchange));
   }
 
   private static boolean isAcknowledgement(Interchange received) {
@@ -259,45 +244,5 @@ public class ContrlWriter {
 
   private static List<String> party(Interchange.Party party) {
     return List.of(party.id(), party.qualifier());
-  }
-
-  /** A segment to write: each element is a list of components. */
-  private record Part(String tag, List<List<String>> elements) {}
-
-  /** An element is a string, or a list of strings if it is a composite. */
-  @SuppressWarnings("unchecked")
-  private static Part part(String tag, Object... elements) {
-    List<List<String>> all = new ArrayList<>();
-    for (Object element : elements) {
-      all.add(element instanceof List<?> list ? (List<String>) list : List.of((String) element));
-    }
-    return new Part(tag, all);
-  }
-
-  private String serialize(List<Part> segments) {
-    var out = new ByteArrayOutputStream();
-    try (EDIStreamWriter writer = factory.createEDIStreamWriter(out, "UTF-8")) {
-      writer.setControlSchema(envelope);
-      writer.startInterchange();
-      for (Part segment : segments) {
-        writer.writeStartSegment(segment.tag());
-        for (List<String> components : segment.elements()) {
-          writer.writeStartElement();
-          if (components.size() == 1) {
-            writer.writeElementData(components.getFirst());
-          } else {
-            for (String component : components) {
-              writer.writeComponent(component);
-            }
-          }
-          writer.endElement();
-        }
-        writer.writeEndSegment();
-      }
-      writer.endInterchange();
-    } catch (EDIStreamException e) {
-      throw new IllegalStateException("Could not write the CONTRL message", e);
-    }
-    return out.toString(StandardCharsets.UTF_8);
   }
 }
