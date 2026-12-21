@@ -19,8 +19,8 @@ All of them are in version D.96A (CONTRL: D.3). The data in this repository is m
 
 ```mermaid
 flowchart LR
-    supplier([Supplier]) -- "DESADV, INVOIC" --> bridge
-    bridge -- CONTRL --> supplier
+    supplier([Supplier]) -- "DESADV, INVOIC" --> check
+    check -- CONTRL --> supplier
     subgraph bridge[bridge-service]
         check["read, check,<br/>recognise resends"] -- one transaction --> outbox[("interchanges<br/>+ outbox")]
         write["write IFTMIN,<br/>read it back"] --> mailbox[("mailbox<br/>per carrier")]
