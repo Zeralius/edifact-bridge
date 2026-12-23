@@ -79,6 +79,16 @@
             <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>io.github.zeralius.crashpoint</groupId>
+            <artifactId>crashpoint-junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.zeralius.crashpoint</groupId>
+            <artifactId>crashpoint-spring</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

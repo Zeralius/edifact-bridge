@@ -36,8 +36,8 @@ flowchart LR
 |---|---|
 | What it shows | A real B2B format, read and written with a library. Every problem is reported at once, with its position. There is a transactional outbox with retries, idempotency on both sides, money in `BigDecimal`, metrics and structured logs |
 | Stack | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28, PostgreSQL 18, Flyway, `JdbcClient`, Testcontainers, Docker Compose, GitHub Actions |
-| Tests | 236: 164 in `edifact-core`, 47 in `bridge-service` and 25 in `wms-stub`. The services run against real PostgreSQL databases. CI also starts the real images and runs the demo with an outage |
-| Decisions | Fifteen short [ADRs](docs/adr/README.md), each with the reasons and what the choice costs |
+| Tests | 269: 164 in `edifact-core`, 80 in `bridge-service` and 25 in `wms-stub`. In 33 of them the bridge crashes after every step of a delivery and has to finish it after the restart. The services run against real PostgreSQL databases. CI also starts the real images and runs the demo with an outage |
+| Decisions | Seventeen short [ADRs](docs/adr/README.md), each with the reasons and what the choice costs |
 | Start reading | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java), [`InvoiceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/invoic/InvoiceMapper.java) and [`TransportInstructionWriter`](edifact-core/src/main/java/io/github/zeralius/edibridge/iftmin/TransportInstructionWriter.java) |
 
 ## Run it
@@ -87,6 +87,7 @@ edifact-core/     plain Java library: reader, writer, DESADV, INVOIC, IFTMIN, CO
 bridge-service/   the bridge: REST API, interchange store, outbox and relay, carrier mailboxes
 wms-stub/         a stand-in for the warehouse system, with its own database
 samples/          made-up EDIFACT files used by tests, docs and the demo
+test-libs/        a test library that isn't published yet (ADR 0017)
 demo/             one Java file that sends the samples and shows what happens
 docs/             plan, ADRs, walkthrough, and written-down end-to-end runs
 ```
