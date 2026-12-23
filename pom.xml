@@ -39,6 +39,7 @@
         <springdoc.version>3.2.1</springdoc.version>
         <spotless.version>3.12.0</spotless.version>
         <jacoco.version>0.8.16</jacoco.version>
+        <crashpoint.version>0.1.0-5161070</crashpoint.version>
     </properties>
 
     <dependencyManagement>
@@ -59,8 +60,30 @@
                 <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
                 <version>${springdoc.version}</version>
             </dependency>
+            <!-- Crashes a service after each step that leaves a trace (MIT), see ADR 0017 -->
+            <dependency>
+                <groupId>io.github.zeralius.crashpoint</groupId>
+                <artifactId>crashpoint-junit</artifactId>
+                <version>${crashpoint.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.zeralius.crashpoint</groupId>
+                <artifactId>crashpoint-spring</artifactId>
+                <version>${crashpoint.version}</version>
+            </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <repositories>
+        <!-- Crashpoint isn't published anywhere yet, so its jars are in this repository -->
+        <repository>
+            <id>test-libs</id>
+            <url>file://${maven.multiModuleProjectDirectory}/test-libs</url>
+            <snapshots>
+                <enabled>false</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
 
     <build>
         <plugins>
