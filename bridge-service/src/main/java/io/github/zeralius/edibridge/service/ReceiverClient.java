@@ -2,31 +2,38 @@ package io.github.zeralius.edibridge.service;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-/** Hands one document to the warehouse system over REST. */
+/** Hands one document to a receiver over REST. */
 @Component
-class WmsClient {
+class ReceiverClient {
 
   /**
    * The answers that are about the document itself. Sending the same document again would get the
    * same answer. Everything else (no connection, 5xx, but also 401 or 404) says something about the
-   * warehouse system or the way to it, and can be fixed without touching the document.
+   * receiver or the way to it, and can be fixed without touching the document.
    */
   private static final Set<Integer> DOCUMENT_REFUSED = Set.of(400, 409, 413, 422);
 
   private static final int MAX_ERROR_LENGTH = 500;
 
-  private final RestClient http;
+  private final Map<String, RestClient> clients;
 
-  WmsClient(RestClient.Builder builder, BridgeProperties properties) {
-    this.http = builder.baseUrl(properties.wms().url()).build();
+  ReceiverClient(RestClient.Builder builder, Receivers receivers) {
+    this.clients =
+        receivers.all().stream()
+            .collect(
+                Collectors.toUnmodifiableMap(
+                    Receivers.Receiver::name,
+                    receiver -> builder.clone().baseUrl(receiver.url()).build()));
   }
 
   sealed interface Outcome {
@@ -42,12 +49,14 @@ class WmsClient {
   /**
    * Delivers a document.
    *
-   * @param messageId stays the same for every attempt, so the warehouse can tell that it already
-   *     has the document when only its answer got lost
+   * @param messageId stays the same for every attempt, so the receiver can tell that it already has
+   *     the document when only its answer got lost
    */
-  Outcome deliver(DocumentType type, UUID messageId, String json) {
+  Outcome deliver(String receiver, DocumentType type, UUID messageId, String json) {
     try {
-      return http.post()
+      return clients
+          .get(receiver)
+          .post()
           .uri(type.path())
           .header("Idempotency-Key", messageId.toString())
           .contentType(MediaType.APPLICATION_JSON)

@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Takes interchanges in: checks each one, recognises resends, and stores it with its CONTRL answer
- * and the deliveries to the warehouse, all in one transaction. Once a partner has the answer
+ * and the deliveries to the receivers, all in one transaction. Once a partner has the answer
  * "accepted", the delivery can't get lost any more.
  *
  * <p>An interchange is identified by its sender and control reference:

@@ -19,8 +19,8 @@ There are four metrics at `/actuator/prometheus`:
 | Name | What it says |
 |---|---|
 | `edibridge_interchanges_total` | Interchanges by `partner`, `type` and `outcome` (accepted, refused, repeated) |
-| `edibridge_deliveries_waiting_age_seconds` | Age of the oldest document that waits for the warehouse |
-| `edibridge_deliveries_parked_documents` | Documents the warehouse refused |
+| `edibridge_deliveries_waiting_age_seconds` | Age of the oldest document that waits for a receiver, by `receiver` |
+| `edibridge_deliveries_parked_documents` | Documents a receiver refused, by `receiver` |
 | `edibridge_carrier_messages_waiting_age_seconds` | Age of the oldest message that its carrier has not confirmed |
 
 - The first is a counter in memory. The other three are read from the database when Prometheus asks.

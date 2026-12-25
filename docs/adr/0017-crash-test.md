@@ -18,8 +18,8 @@ and each request to the warehouse. Then it does the same again and lets the brid
 steps, once more during the recovery, and with lost answers. After each run the warehouse must have seen
 exactly one document.
 
-There are two scenarios, one with a warehouse that answers and one that takes the document and drops the
-connection. Together they are 33 runs.
+There are three scenarios: a warehouse that answers, one that takes the document and drops the connection, and
+that one next to a second receiver ([ADR 0018](0018-several-receivers.md)). Together they are 72 runs.
 
 Crashpoint isn't published, so its three jars (about 40 kB, MIT) are in `test-libs/`, laid out as a Maven
 repository. They are only used by tests and are not part of the service.
@@ -32,7 +32,7 @@ repository. They are only used by tests and are not part of the service.
 
 ## Consequences
 
-- The test takes about a minute, because the bridge starts again after every crash.
+- The test takes about a minute and a half, because the bridge starts again after every crash.
 - A new version of Crashpoint has to be copied in by hand. Once it is published, `test-libs/` can go.
 
 ## In the code

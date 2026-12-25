@@ -39,6 +39,7 @@ class ObservabilityTest {
   @Autowired MockMvcTester mvc;
   @Autowired FakeWms wms;
   @Autowired JdbcClient jdbc;
+  @Autowired Receivers receivers;
   @Autowired MeterRegistry registry;
 
   @Test
@@ -70,7 +71,7 @@ class ObservabilityTest {
   @Test
   void doesNotMakeATimeSeriesForEverySenderSomebodyMakesUp() {
     var own = new SimpleMeterRegistry();
-    var metrics = new BridgeMetrics(own, jdbc);
+    var metrics = new BridgeMetrics(own, jdbc, receivers);
     Interchange interchange = new InboundConverter().convert(ADVICE).interchange().orElseThrow();
     for (int i = 0; i < BridgeMetrics.MAX_PARTNERS + 20; i++) {
       metrics.count(from("MADE-UP-" + i, interchange), BridgeMetrics.Outcome.REFUSED);
@@ -146,7 +147,7 @@ class ObservabilityTest {
                   .extracting(ILoggingEvent::getFormattedMessage)
                   .containsExactlyInAnyOrder(
                       "Interchange DSP3 from 9520000000011: accepted",
-                      "Delivered DES-LOGGED to the warehouse"));
+                      "Delivered DES-LOGGED to wms"));
     } finally {
       logger.detachAppender(appender);
     }

@@ -26,6 +26,7 @@ flowchart LR
         write["write IFTMIN,<br/>read it back"] --> mailbox[("mailbox<br/>per carrier")]
     end
     outbox -- "JSON, retried until it arrives" --> wms[wms-stub<br/>warehouse system]
+    outbox -. "other receivers, if set up" .-> others[for example<br/>Dock Booking]
     wms -- "shipment is ready" --> write
     mailbox -- IFTMIN --> carrier([Carrier])
 ```
@@ -36,8 +37,8 @@ flowchart LR
 |---|---|
 | What it shows | A real B2B format, read and written with a library. Every problem is reported at once, with its position. There is a transactional outbox with retries, idempotency on both sides, money in `BigDecimal`, metrics and structured logs |
 | Stack | Java 25, Spring Boot 4.2, [StAEDI](https://github.com/xlate/staedi) 1.28, PostgreSQL 18, Flyway, `JdbcClient`, Testcontainers, Docker Compose, GitHub Actions |
-| Tests | 269: 164 in `edifact-core`, 80 in `bridge-service` and 25 in `wms-stub`. In 33 of them the bridge crashes after every step of a delivery and has to finish it after the restart. The services run against real PostgreSQL databases. CI also starts the real images and runs the demo with an outage |
-| Decisions | Seventeen short [ADRs](docs/adr/README.md), each with the reasons and what the choice costs |
+| Tests | 319: 164 in `edifact-core`, 130 in `bridge-service` and 25 in `wms-stub`. In 72 of them the bridge crashes after every step of a delivery and has to finish it after the restart. The services run against real PostgreSQL databases. CI also starts the real images and runs the demo with an outage |
+| Decisions | Eighteen short [ADRs](docs/adr/README.md), each with the reasons and what the choice costs |
 | Start reading | [`Intake`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/Intake.java) (what happens to an interchange) and [`DeliveryRelay`](bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java); for the EDIFACT side, [`EdifactReader`](edifact-core/src/main/java/io/github/zeralius/edibridge/edifact/EdifactReader.java), [`InvoiceMapper`](edifact-core/src/main/java/io/github/zeralius/edibridge/invoic/InvoiceMapper.java) and [`TransportInstructionWriter`](edifact-core/src/main/java/io/github/zeralius/edibridge/iftmin/TransportInstructionWriter.java) |
 
 ## Run it
@@ -61,6 +62,14 @@ that you can look at:
 - Logs: `docker compose logs bridge`, one JSON object per line. An interchange's reference is in
   the field `interchange`.
 
+To deliver to a second system, give it a name and an address in the bridge's environment. The warehouse still
+gets everything:
+
+```
+EDIBRIDGE_RECEIVERS_DOCKBOOKING_URL=http://dock-booking.example.com
+EDIBRIDGE_RECEIVERS_DOCKBOOKING_DOCUMENTS=DESPATCH_ADVICE
+```
+
 The [walkthrough](docs/walkthrough.md) does every step with `curl` and explains the answers and the
 checks. Written-down runs, with outages and killed processes: [M2](docs/m2-end-to-end-run.md),
 [M3](docs/m3-end-to-end-run.md), [M4](docs/m4-end-to-end-run.md), [M5](docs/m5-end-to-end-run.md).
@@ -69,6 +78,8 @@ checks. Written-down runs, with outages and killed processes: [M2](docs/m2-end-t
 
 - The bridge stores the partner's "accepted" and the order to deliver in one database transaction, so
   an accepted document survives an outage or a crash. ([ADR 0006](docs/adr/0006-outbox-to-the-wms.md))
+- Other systems can get the documents too, for example only the despatch advices. If one of them is down, the
+  others don't notice. ([ADR 0018](docs/adr/0018-several-receivers.md))
 - The same file again gets the same answer. Another file under a used reference is refused, because
   dropping it would lose a delivery. ([ADR 0007](docs/adr/0007-duplicate-interchanges.md))
 - A partner hears about every problem in a file at once, instead of one per round trip.

@@ -29,16 +29,18 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <ul>
  *   <li>{@code POST /api/v1/interchanges}: 202 with the CONTRL if the interchange is accepted; its
- *       documents are then on their way to the warehouse. 422 with every problem and the CONTRL if
+ *       documents are then on their way to the receivers. 422 with every problem and the CONTRL if
  *       it is refused. An interchange that was accepted before gets the same answer again, with the
  *       header {@code Idempotent-Replayed: true}.
  *   <li>{@code GET /api/v1/interchanges/{id}}: what became of it, including its deliveries.
  *   <li>{@code GET /api/v1/interchanges/{id}/contrl}: the CONTRL as EDIFACT, to send on.
- *   <li>{@code POST /api/v1/interchanges/{id}/retries}: another try for deliveries the warehouse
+ *   <li>{@code POST /api/v1/interchanges/{id}/retries}: another try for deliveries a receiver
  *       refused, once the cause is fixed there.
  * </ul>
  */
-@Tag(name = "Interchanges", description = "Receive interchanges and deliver them to the warehouse")
+@Tag(
+    name = "Interchanges",
+    description = "Receive interchanges and deliver them to the warehouse and others")
 @RestController
 @RequestMapping("/api/v1/interchanges")
 class InterchangeController {
@@ -64,7 +66,7 @@ class InterchangeController {
       consumes = {ConversionController.APPLICATION_EDIFACT, MediaType.TEXT_PLAIN_VALUE},
       produces = {MediaType.APPLICATION_JSON_VALUE, MediaType.APPLICATION_PROBLEM_JSON_VALUE})
   @Operation(
-      summary = "Receive an interchange: acknowledge it and deliver it to the warehouse",
+      summary = "Receive an interchange: acknowledge it and deliver it",
       requestBody =
           @io.swagger.v3.oas.annotations.parameters.RequestBody(
               content =
@@ -174,7 +176,7 @@ class InterchangeController {
   }
 
   @PostMapping("/{id}/retries")
-  @Operation(summary = "Try deliveries again that the warehouse refused")
+  @Operation(summary = "Try deliveries again that a receiver refused")
   ResponseEntity<Retries> retry(@PathVariable UUID id) {
     if (store.find(id).isEmpty()) {
       return ResponseEntity.notFound().build();

@@ -4,6 +4,7 @@ import io.github.zeralius.edibridge.desadv.DespatchAdviceMapper;
 import io.github.zeralius.edibridge.edifact.Interchange;
 import io.github.zeralius.edibridge.edifact.Message;
 import io.github.zeralius.edibridge.invoic.InvoiceMapper;
+import io.github.zeralius.edibridge.service.Receivers.Receiver;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -20,9 +21,9 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>{@code edibridge.interchanges}: how many came in, by partner, message type and outcome. A
  *       partner whose refusals go up has changed something.
- *   <li>{@code edibridge.deliveries.waiting.age}: how long the oldest document has been waiting for
- *       the warehouse. Goes up while the warehouse is down.
- *   <li>{@code edibridge.deliveries.parked}: documents the warehouse refused. Each needs a person.
+ *   <li>{@code edibridge.deliveries.waiting.age}: how long the oldest document has been waiting, by
+ *       receiver. Goes up while the receiver is down.
+ *   <li>{@code edibridge.deliveries.parked}: documents a receiver refused. Each needs a person.
  *   <li>{@code edibridge.carrier.messages.waiting.age}: how long the oldest message has been
  *       waiting for its carrier to confirm it. If it is hours, a truck may not come.
  * </ul>
@@ -49,26 +50,45 @@ class BridgeMetrics {
   private final JdbcClient jdbc;
   private final Set<String> partners = ConcurrentHashMap.newKeySet();
 
-  BridgeMetrics(MeterRegistry registry, JdbcClient jdbc) {
+  BridgeMetrics(MeterRegistry registry, JdbcClient jdbc, Receivers receivers) {
     this.registry = registry;
     this.jdbc = jdbc;
-    gauge(
-        "edibridge.deliveries.waiting.age",
-        "seconds",
-        "Age of the oldest document that waits for the warehouse",
-        "SELECT extract(epoch FROM now() - min(created_at)) FROM outbox_deliveries"
-            + " WHERE status = 'PENDING'");
-    gauge(
-        "edibridge.deliveries.parked",
-        "documents",
-        "Documents the warehouse refused",
-        "SELECT count(*) FROM outbox_deliveries WHERE status = 'PARKED'");
+    for (Receiver receiver : receivers.all()) {
+      deliveries(
+          "edibridge.deliveries.waiting.age",
+          "seconds",
+          "Age of the oldest document that waits for a receiver",
+          "SELECT extract(epoch FROM now() - min(created_at)) FROM outbox_deliveries"
+              + " WHERE status = 'PENDING' AND receiver = :receiver",
+          receiver.name());
+      deliveries(
+          "edibridge.deliveries.parked",
+          "documents",
+          "Documents a receiver refused",
+          "SELECT count(*) FROM outbox_deliveries WHERE status = 'PARKED' AND receiver = :receiver",
+          receiver.name());
+    }
     gauge(
         "edibridge.carrier.messages.waiting.age",
         "seconds",
         "Age of the oldest message that its carrier has not confirmed",
         "SELECT extract(epoch FROM now() - min(created_at)) FROM carrier_messages"
             + " WHERE confirmed_at IS NULL");
+  }
+
+  private void deliveries(
+      String name, String unit, String description, String sql, String receiver) {
+    Gauge.builder(
+            name,
+            () ->
+                jdbc.sql("SELECT coalesce((" + sql + "), 0)")
+                    .param("receiver", receiver)
+                    .query(Double.class)
+                    .single())
+        .baseUnit(unit)
+        .description(description)
+        .tag("receiver", receiver)
+        .register(registry);
   }
 
   /** Without a database a gauge has no value, and Micrometer logs why. */

@@ -7,7 +7,9 @@ import io.github.zeralius.crashpoint.CrashScenario;
 import io.github.zeralius.crashpoint.junit.CrashTests;
 import io.github.zeralius.crashpoint.spring.CrashableSpringApp;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -33,6 +35,7 @@ class CrashTest {
   private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18-alpine");
 
   private static FakeWms warehouse;
+  private static FakeWms yard;
 
   /** One request to the warehouse, as something that outlasts the bridge. */
   interface Request {
@@ -54,37 +57,55 @@ class CrashTest {
   static void startWhatSurvives() {
     POSTGRES.start();
     warehouse = new FakeWms();
+    yard = new FakeWms();
   }
 
   @AfterAll
   static void stop() {
     warehouse.close();
+    yard.close();
     POSTGRES.stop();
   }
 
   @TestFactory
   Stream<DynamicTest> theWarehouseAnswers() {
-    return CrashTests.of(deliveryWith(201));
+    return CrashTests.of(deliveryWith(201, bridge()));
   }
 
   /** It takes the document and drops the connection, so the bridge has to ask again. */
   @TestFactory
   Stream<DynamicTest> theWarehouseTakesItAndSaysNothing() {
-    return CrashTests.of(deliveryWith(FakeWms.LOSE_THE_ANSWER));
+    return CrashTests.of(deliveryWith(FakeWms.LOSE_THE_ANSWER, bridge()));
   }
 
-  private static CrashScenario<ConfigurableApplicationContext> deliveryWith(int firstAnswer) {
+  /** Each of them has to get it as one document, whatever the other one does. */
+  @TestFactory
+  Stream<DynamicTest> twoReceiversGetItAndOneSaysNothing() {
+    return CrashTests.of(
+        deliveryWith(
+            FakeWms.LOSE_THE_ANSWER,
+            bridge()
+                .property("edibridge.receivers.yard.url", yard.url())
+                .property("edibridge.receivers.yard.documents", "DESPATCH_ADVICE"),
+            yard));
+  }
+
+  private static CrashScenario<ConfigurableApplicationContext> deliveryWith(
+      int firstAnswer, CrashableSpringApp bridge, FakeWms... others) {
     String edifact = TestSupport.sample("desadv/two-pallets.edi");
-    int[] earlierRequests = {0};
-    return CrashScenario.of(ENGINE, bridge())
+    List<FakeWms> receivers = Stream.concat(Stream.of(warehouse), Stream.of(others)).toList();
+    Map<FakeWms, Integer> earlierRequests = new HashMap<>();
+    return CrashScenario.of(ENGINE, bridge)
         .given(app -> {
           database(app).sql("truncate interchanges cascade").update();
-          earlierRequests[0] = warehouse.requestsFor(DELIVERY).size();
+          for (FakeWms receiver : receivers) {
+            earlierRequests.put(receiver, receiver.requestsFor(DELIVERY).size());
+          }
           warehouse.plan(DELIVERY, firstAnswer);
         })
         .when(app -> {
           app.getBean(Intake.class).receive(edifact);
-          app.getBean(DeliveryRelay.class).deliverDue();
+          deliverDue(app);
         })
         .recover(app -> {
           // The partner may have got no answer and sends the file again
@@ -92,21 +113,31 @@ class CrashTest {
           // In production the relay looks every half second; twice is enough for one lost answer
           for (int pass = 1; pass <= 2; pass++) {
             Thread.sleep(20); // longer than the pause before a retry
-            app.getBean(DeliveryRelay.class).deliverDue();
+            deliverDue(app);
           }
         })
         .then(app -> {
-          var requests = warehouse.requestsFor(DELIVERY);
-          assertThat(requests.subList(earlierRequests[0], requests.size()))
-              .extracting(FakeWms.Request::messageId)
-              .as("the warehouse sees one document, however often it is sent")
-              .isNotEmpty()
-              .containsOnly(requests.getLast().messageId());
+          for (FakeWms receiver : receivers) {
+            var requests = receiver.requestsFor(DELIVERY);
+            assertThat(requests.subList(earlierRequests.get(receiver), requests.size()))
+                .extracting(FakeWms.Request::messageId)
+                .as("a receiver sees one document, however often it is sent")
+                .isNotEmpty()
+                .containsOnly(requests.getLast().messageId());
+          }
           assertThat(states(app, "interchanges")).containsExactly("ACCEPTED");
-          assertThat(states(app, "outbox_deliveries")).containsExactly("DELIVERED");
+          assertThat(states(app, "outbox_deliveries"))
+              .hasSize(receivers.size())
+              .containsOnly("DELIVERED");
         })
         .withLostReplies()
         .withCrashesDuringRecovery();
+  }
+
+  private static void deliverDue(ConfigurableApplicationContext app) {
+    for (var receiver : app.getBean(Receivers.class).all()) {
+      app.getBean(DeliveryRelay.class).deliverDue(receiver.name());
+    }
   }
 
   private static CrashableSpringApp bridge() {
