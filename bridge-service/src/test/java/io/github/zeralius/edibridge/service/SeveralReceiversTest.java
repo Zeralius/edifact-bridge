@@ -154,6 +154,8 @@ class SeveralReceiversTest {
         .param(advice)
         .update();
     assertThat(outbox.waitingForNobody()).containsOnlyKeys("gone").containsEntry("gone", 1);
+    jdbc.sql("UPDATE outbox_deliveries SET status = 'PARKED' WHERE receiver = 'gone'").update();
+    assertThat(outbox.retryParked(advice)).as("nobody would deliver it").isZero();
     assertThat(YARD.requestsFor(document)).hasSize(1);
   }
 

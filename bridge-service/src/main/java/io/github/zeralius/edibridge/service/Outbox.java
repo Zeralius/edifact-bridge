@@ -169,13 +169,17 @@ class Outbox {
         .update();
   }
 
-  /** Gives an interchange's parked deliveries another try. Returns how many there were. */
+  /**
+   * Gives an interchange's parked deliveries another try, unless their receiver is no longer in the
+   * settings. Returns how many there were.
+   */
   int retryParked(UUID interchange) {
     return jdbc.sql(
             """
             UPDATE outbox_deliveries SET status = 'PENDING', next_attempt_at = now()
-            WHERE interchange_id = :interchange AND status = 'PARKED'
+            WHERE interchange_id = :interchange AND status = 'PARKED' AND receiver IN (:known)
             """)
+        .param("known", receivers.all().stream().map(Receivers.Receiver::name).toList())
         .param("interchange", interchange)
         .update();
   }
