@@ -6,8 +6,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Transactional outbox: documents for the warehouse wait here, written in the same transaction as
+ * Transactional outbox: documents for the receivers wait here, written in the same transaction as
  * the interchange they came in. {@link DeliveryRelay} delivers them.
  */
 @Component
@@ -23,15 +25,18 @@ class Outbox {
 
   private final JdbcClient jdbc;
   private final JsonMapper json;
+  private final Receivers receivers;
 
-  Outbox(JdbcClient jdbc, JsonMapper json) {
+  Outbox(JdbcClient jdbc, JsonMapper json, Receivers receivers) {
     this.jdbc = jdbc;
     this.json = json;
+    this.receivers = receivers;
   }
 
   /** A delivery that is due, and the interchange it came in (its sender and reference). */
   record Due(
       long id,
+      String receiver,
       String partner,
       String controlReference,
       UUID messageId,
@@ -44,7 +49,7 @@ class Outbox {
     /** Waiting for its first or next attempt. */
     PENDING,
     DELIVERED,
-    /** The warehouse refused the document; a person has to look at it. */
+    /** The receiver refused the document; a person has to look at it. */
     PARKED
   }
 
@@ -57,6 +62,7 @@ class Outbox {
    */
   record Delivery(
       UUID messageId,
+      String receiver,
       DocumentType documentType,
       String documentNumber,
       Status status,
@@ -66,10 +72,10 @@ class Outbox {
       Instant deliveredAt) {}
 
   /**
-   * Queues a document. Must be called inside a transaction: without one, it could not be tied to
-   * the interchange.
+   * Queues a document once for each receiver that takes this kind. Must be called inside a
+   * transaction: without one, it could not be tied to the interchange.
    *
-   * @param orderingKeys documents that share a key are delivered in the order they were added
+   * @param orderingKeys documents that share a key reach a receiver in the order they were added
    */
   @Transactional(propagation = Propagation.MANDATORY)
   public void add(
@@ -78,41 +84,49 @@ class Outbox {
       String documentNumber,
       List<String> orderingKeys,
       Object document) {
-    jdbc.sql(
-            """
-            INSERT INTO outbox_deliveries
-              (message_id, interchange_id, document_type, document_number, ordering_keys, payload)
-            VALUES (:messageId, :interchange, :type, :documentNumber, :orderingKeys, :payload)
-            """)
-        .param("messageId", UUID.randomUUID())
-        .param("interchange", interchange)
-        .param("type", type.name())
-        .param("documentNumber", documentNumber)
-        .param("orderingKeys", orderingKeys.toArray(String[]::new))
-        .param("payload", json.writeValueAsString(document))
-        .update();
+    String payload = json.writeValueAsString(document);
+    for (String receiver : receivers.of(type)) {
+      jdbc.sql(
+              """
+              INSERT INTO outbox_deliveries
+                (message_id, interchange_id, receiver, document_type, document_number,
+                 ordering_keys, payload)
+              VALUES (:messageId, :interchange, :receiver, :type, :documentNumber,
+                 :orderingKeys, :payload)
+              """)
+          .param("messageId", UUID.randomUUID())
+          .param("interchange", interchange)
+          .param("receiver", receiver)
+          .param("type", type.name())
+          .param("documentNumber", documentNumber)
+          .param("orderingKeys", orderingKeys.toArray(String[]::new))
+          .param("payload", payload)
+          .update();
+    }
   }
 
   /**
-   * Locks the next delivery that is due until the transaction ends. Skips those another instance is
-   * working on, and those that have to wait for an earlier one that shares an ordering key.
+   * Locks the next delivery to this receiver that is due until the transaction ends. Skips those
+   * another instance is working on, and those that have to wait for an earlier one to the same
+   * receiver that shares an ordering key.
    */
   @Transactional(propagation = Propagation.MANDATORY)
-  public Optional<Due> lockNext() {
+  public Optional<Due> lockNext(String receiver) {
     return jdbc.sql(
             """
-            SELECT o.id, i.sender_id AS partner, i.control_reference, o.message_id,
+            SELECT o.id, o.receiver, i.sender_id AS partner, i.control_reference, o.message_id,
                    o.document_type, o.document_number, o.payload, o.attempts
             FROM outbox_deliveries o JOIN interchanges i ON i.id = o.interchange_id
-            WHERE o.status = 'PENDING' AND o.next_attempt_at <= now()
+            WHERE o.receiver = :receiver AND o.status = 'PENDING' AND o.next_attempt_at <= now()
               AND NOT EXISTS (
                 SELECT 1 FROM outbox_deliveries earlier
-                WHERE earlier.status = 'PENDING' AND earlier.ordering_keys && o.ordering_keys
-                  AND earlier.id < o.id)
+                WHERE earlier.receiver = o.receiver AND earlier.status = 'PENDING'
+                  AND earlier.ordering_keys && o.ordering_keys AND earlier.id < o.id)
             ORDER BY o.id
             LIMIT 1
             FOR UPDATE OF o SKIP LOCKED
             """)
+        .param("receiver", receiver)
         .query(Due.class)
         .optional();
   }
@@ -166,10 +180,26 @@ class Outbox {
         .update();
   }
 
+  /** Waiting deliveries for receivers that are no longer in the settings, by name. */
+  Map<String, Integer> waitingForNobody() {
+    return jdbc
+        .sql(
+            """
+            SELECT receiver, count(*) AS waiting FROM outbox_deliveries
+            WHERE status = 'PENDING' GROUP BY receiver ORDER BY receiver
+            """)
+        .query((rs, row) -> Map.entry(rs.getString("receiver"), rs.getInt("waiting")))
+        .list()
+        .stream()
+        .filter(entry ->
+            receivers.all().stream().noneMatch(known -> known.name().equals(entry.getKey())))
+        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+  }
+
   List<Delivery> deliveriesOf(UUID interchange) {
     return jdbc.sql(
             """
-            SELECT message_id, document_type, document_number, status, attempts, last_error,
+            SELECT message_id, receiver, document_type, document_number, status, attempts, last_error,
                    delivered_at,
                    CASE WHEN status = 'PENDING' THEN next_attempt_at END AS next_attempt_at
             FROM outbox_deliveries
@@ -180,6 +210,7 @@ class Outbox {
         .query((rs, row) ->
             new Delivery(
                 rs.getObject("message_id", UUID.class),
+                rs.getString("receiver"),
                 DocumentType.valueOf(rs.getString("document_type")),
                 rs.getString("document_number"),
                 Status.valueOf(rs.getString("status")),

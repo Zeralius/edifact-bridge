@@ -25,6 +25,7 @@ The format is a light version of
 | [0015](0015-metrics-and-logs.md) | Four numbers for the operator, and the interchange in every log line | Accepted |
 | [0016](0016-one-interchange-per-request.md) | One interchange per request; numbers without an exponent | Accepted |
 | [0017](0017-crash-test.md) | The delivery promise is tested by crashing at every step | Accepted |
+| [0018](0018-several-receivers.md) | Every receiver has deliveries of its own | Accepted |
 
 A new record gets the next number. A decision that changes is not edited away: the old record is
 marked "Superseded by 00xx" and the new one explains why.

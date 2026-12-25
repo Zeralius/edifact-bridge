@@ -14,6 +14,7 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 
 /**
  * A warehouse system that misbehaves on request. It answers 201 unless a test planned something
@@ -30,6 +31,8 @@ class FakeWms implements AutoCloseable {
   private final HttpServer server;
   private final List<Request> requests = new CopyOnWriteArrayList<>();
   private final Map<String, Queue<Integer>> planned = new ConcurrentHashMap<>();
+
+  private volatile CountDownLatch hold = new CountDownLatch(0);
 
   FakeWms() {
     try {
@@ -51,6 +54,12 @@ class FakeWms implements AutoCloseable {
     planned.put(documentNumber, new ConcurrentLinkedQueue<>(Arrays.asList(answers)));
   }
 
+  /** Answers nobody until the latch that comes back is counted down. */
+  CountDownLatch holdAnswers() {
+    hold = new CountDownLatch(1);
+    return hold;
+  }
+
   /** Every request, in the order they came. */
   List<Request> all() {
     return List.copyOf(requests);
@@ -69,6 +78,11 @@ class FakeWms implements AutoCloseable {
             exchange.getRequestHeaders().getFirst("Idempotency-Key"),
             exchange.getRequestHeaders().getFirst("Content-Type"),
             body));
+    try {
+      hold.await();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
     int answer =
         planned.entrySet().stream()
             .filter(entry -> isAbout(body, entry.getKey()))

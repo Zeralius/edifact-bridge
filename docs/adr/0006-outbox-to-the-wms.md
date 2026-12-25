@@ -1,6 +1,6 @@
 # 0006: Deliveries go to the WMS through an outbox in PostgreSQL
 
-- **Status:** Accepted
+- **Status:** Accepted, extended by [0018](0018-several-receivers.md)
 - **Date:** 2026-12-15
 
 ## Context
@@ -62,6 +62,6 @@ Option 3. `outbox_deliveries` has one row per despatch advice. A relay in the br
 
 - [`Outbox`](../../bridge-service/src/main/java/io/github/zeralius/edibridge/service/Outbox.java),
   [`DeliveryRelay`](../../bridge-service/src/main/java/io/github/zeralius/edibridge/service/DeliveryRelay.java),
-  [`WmsClient`](../../bridge-service/src/main/java/io/github/zeralius/edibridge/service/WmsClient.java)
+  [`ReceiverClient`](../../bridge-service/src/main/java/io/github/zeralius/edibridge/service/ReceiverClient.java)
 - [`InterchangeApiTest`](../../bridge-service/src/test/java/io/github/zeralius/edibridge/service/InterchangeApiTest.java):
   a WMS that is down, one whose answer gets lost, one that refuses; a replacement that has to wait.

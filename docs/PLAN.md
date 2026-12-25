@@ -93,6 +93,13 @@ Out:
 
 Left out: a public demo on a small server, the way OrderFlow has planned it.
 
+### After M5
+
+- Several receivers, each with its own deliveries ([ADR 0018](adr/0018-several-receivers.md)). On 2026-12-25 this
+  ran once with the WMS stub and Dock Booking in containers: both up, each of them stopped for a while, the same
+  file twice, and a restart of the bridge. Both had every despatch advice, and neither got one again because the
+  other was down.
+
 ## Message samples
 
 All samples are written by hand for this project. They follow the D.96A message structure and the
